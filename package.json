@@ -10,9 +10,11 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "ask:index": "tsx scripts/build-ask-index.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@vercel/analytics": "^2.0.1",
     "gray-matter": "^4.0.3",
     "next": "16.4.5",
@@ -34,6 +36,7 @@
     "prettier": "^3.9.10",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.0"
   },
