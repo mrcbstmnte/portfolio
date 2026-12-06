@@ -332,10 +332,12 @@ describe('findUngroundedClaims', () => {
         check(
           'Marc led RESIST and was Interim Technical Lead at PayMongo for Direct Online Banking.',
         ),
-      ).toEqual(['led']);
+        // Round 3: "Lead" is flagged too, since RESIST is in the same answer
+        // sentence but not in the PayMongo chunk (entity rule).
+      ).toEqual(['led', 'Lead']);
       expect(
         check('Marc was Interim Technical Lead at PayMongo; he led RESIST.'),
-      ).toEqual(['led']);
+      ).toEqual(['Lead', 'led']);
     });
 
     it('role words are not content words, so any family form matches', () => {
@@ -457,6 +459,62 @@ describe('findUngroundedClaims', () => {
           vocabulary,
         ),
       ).toEqual(['spearheaded']);
+    });
+  });
+
+  describe('role-check bypasses (review round 3)', () => {
+    const all = chunks.map((c) => `${c.title}\n${c.text}`);
+    const checkAll = (answer: string) =>
+      findUngroundedClaims(answer, all, vocabulary);
+
+    it('faithful PayMongo roles stay grounded', () => {
+      expect(checkAll('Marc was Interim Technical Lead at PayMongo.')).toEqual(
+        [],
+      );
+      expect(
+        checkAll(
+          'At PayMongo, Marc led Direct Online Banking (DOB) payment infrastructure.',
+        ),
+      ).toEqual([]);
+    });
+
+    it('a clause break does not shrink the words the half rule needs', () => {
+      for (const answer of [
+        'Marc led payment infrastructure at tawk.to — the Knowledgebase and Contacts CRM.',
+        'Marc led payment infrastructure at tawk.to, then built the Knowledgebase and Contacts CRM.',
+        'Marc led payment infrastructure at tawk.to and shipped the Knowledgebase and Contacts CRM.',
+        'Marc led payment infrastructure at tawk.to: Knowledgebase, Contacts CRM and the event pipeline.',
+        'Marc led payment infrastructure at Valore, as well as the storefront checkout and theming.',
+        'Marc led payment infrastructure at RESIST and handled stock reservations.',
+      ]) {
+        expect(checkAll(answer), answer).toContain('led');
+      }
+    });
+
+    it('every entity in a role sentence must be in the supporting chunk', () => {
+      for (const [answer, role] of [
+        ['Marc led payment infrastructure at tawk.to.', 'led'],
+        ['Marc led payment infrastructure at Valore.', 'led'],
+        ['Marc led payment infrastructure at RESIST.', 'led'],
+        [
+          'Marc led technical design and architecture decisions for RESIST.',
+          'led',
+        ],
+        ['At tawk.to, Marc was Interim Technical Lead.', 'Lead'],
+        ['At tawk.to — Marc was Interim Technical Lead.', 'Lead'],
+        [
+          'Valore — Marc led technical design and architecture decisions for Direct Online Banking.',
+          'led',
+        ],
+        ["Marc was RESIST's Interim Technical Lead.", 'Lead'],
+        [
+          'Marc spearheaded the initial implementation of RESIST.',
+          'spearheaded',
+        ],
+        ['Marc ran code reviews at RESIST.', 'ran'],
+      ]) {
+        expect(checkAll(answer), answer).toContain(role);
+      }
     });
   });
 });

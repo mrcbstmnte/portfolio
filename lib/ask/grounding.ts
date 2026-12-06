@@ -279,60 +279,111 @@ function hasRoleForm(sentence: string, form: string): boolean {
   ).test(sentence);
 }
 
-// Answer pieces checked on their own: sentences (also "RESIST.Marc"),
-// lines, bullets, dashes, ": ", ";" and clauses joined by ", and", ", then",
-// ", as well as", "while", "and served"/"and was"/"and he"…
-// No "i" flag: it would make \p{Lu} match "Next.js" and "tawk.to".
+// Answer pieces checked on their own: sentences, lines, bullets, dashes,
+// ": ", ";" and clauses joined by ", and", ", then", ", as well as", "while",
+// "and served"/"and was"/"and he"…
+// A sentence ends at . ! or ? followed by whitespace or the end, so "Next.js",
+// "ASP.NET" and "tawk.to" stay whole.
 const ANSWER_BREAK =
-  /[.!?]+(?=\s|$|\p{Lu})|\n+|•|;|[—–]|\s-\s|:(?=\s)|,\s*(?:and|but|while|whereas|then|as well as)\b|\s+(?:and|but)\s+(?=(?:was|is|has|had|also|then|later|[Hh]e|[Mm]arc)\b)|\s+and\s+(?=\p{L}+ed\b)|\s+while\b/gu;
+  /[.!?]+(?=\s|$)|\n+|•|;|[—–]|\s-\s|:(?=\s)|,\s*(?:and|but|while|whereas|then|as well as)\b|\s+(?:and|but)\s+(?=(?:was|is|has|had|also|then|later|[Hh]e|[Mm]arc)\b)|\s+and\s+(?=\p{L}+ed\b)|\s+while\b/gu;
+
+// Fewer breaks, for a second half-rule check: a dash or ", then" must not
+// leave the role with only the words that happen to match ("led payment
+// infrastructure at tawk.to — the Knowledgebase…").
+const WIDE_BREAK =
+  /[.!?]+(?=\s|$)|\n+|•|;|,\s*(?:and|but|while|whereas)\b|\s+(?:and|but)\s+(?=(?:was|is|has|had|also|then|later|[Hh]e|[Mm]arc)\b)|\s+while\b/gu;
+
+// Whole answer sentences, for the entity rule.
+const SENTENCE_BREAK = /[.!?]+(?=\s|$)|\n+/gu;
 
 // Context sentences end at . ! or ? followed by whitespace, or at a newline.
 const CONTEXT_LINE = /\n+/u;
 const CONTEXT_SENTENCE = /[.!?]+(?=\s|$)/u;
 
-type ContextSentence = { text: string; titleLine: boolean };
+type ContextSentence = { text: string; titleLine: boolean; chunk: number };
 
 // A chunk's first line is its title; chunks.ts writes roles as "Role: …".
 function contextSentences(sections: string[]): ContextSentence[] {
-  return sections.flatMap((section) =>
+  return sections.flatMap((section, chunk) =>
     section.split(CONTEXT_LINE).flatMap((line, i) => {
       const titleLine = i === 0 || /^\s*role:/iu.test(line);
       return line
         .split(CONTEXT_SENTENCE)
         .map(normalise)
         .filter((text) => text)
-        .map((text) => ({ text, titleLine }));
+        .map((text) => ({ text, titleLine, chunk }));
     }),
   );
 }
 
-function answerPieces(text: string): Claim[] {
-  const pieces: Claim[] = [];
+// A piece of the answer with its content words. A piece with none ("He led
+// it.") takes the previous piece's.
+type Piece = Claim & { words: string[] };
+
+function splitPieces(text: string, breaks: RegExp): Piece[] {
+  const raw: Claim[] = [];
   let start = 0;
-  for (const m of text.matchAll(ANSWER_BREAK)) {
-    pieces.push({ index: start, text: text.slice(start, m.index) });
+  for (const m of text.matchAll(breaks)) {
+    raw.push({ index: start, text: text.slice(start, m.index) });
     start = m.index + m[0].length;
   }
-  pieces.push({ index: start, text: text.slice(start) });
-  return pieces.filter((piece) => piece.text.trim());
+  raw.push({ index: start, text: text.slice(start) });
+  let previous: string[] = [];
+  return raw
+    .filter((piece) => piece.text.trim())
+    .map((piece) => {
+      const own = contentWords(piece.text);
+      if (own.length) previous = own;
+      return { ...piece, words: own.length ? own : previous };
+    });
+}
+
+function pieceAt(pieces: Piece[], index: number): Piece | undefined {
+  return pieces.find(
+    (piece) => index >= piece.index && index < piece.index + piece.text.length,
+  );
+}
+
+function halfOf(words: string[], sentence: string): boolean {
+  const matched = words.filter((w) => containsTerm(sentence, w)).length;
+  return matched * 2 >= words.length;
+}
+
+// The names in an answer sentence: capitalised runs, as rule 3 finds them,
+// and lowercase vocabulary names such as "tawk.to".
+function entitiesIn(sentence: string, vocabulary: string[]): string[] {
+  const lowercaseNames = vocabulary.filter(
+    (term) => /^\p{Ll}/u.test(term) && containsTerm(sentence, term),
+  );
+  return [
+    ...capitalisedRuns(sentence).map((run) => normalise(run.text)),
+    ...lowercaseNames.map(normalise),
+  ];
 }
 
 // A piece of the answer that gives Marc a role is grounded only if a single
-// context sentence (for a title noun, a title or "Role:" line) has a form of
-// the same role family, at least half of the piece's content words, and the
-// role's object: the first content word after the role word ("led RESIST"
-// needs "resist"). A piece with no content words ("He led it.") uses the
-// previous piece's; with none at all, the role is ungrounded.
-function ungroundedRoles(answer: string, sections: string[]): Claim[] {
+// context sentence (for a title noun, a title or "Role:" line):
+// - has a form of the same role family;
+// - has at least half of the piece's content words, and of the wider piece's
+//   (cut with fewer breaks);
+// - has the role's object, the first content word after the role word
+//   ("led RESIST" needs "resist");
+// - comes from a chunk that names every entity in the answer sentence
+//   ("led payment infrastructure at Valore" needs Valore in that chunk).
+// With no content words at all, the role is ungrounded.
+function ungroundedRoles(
+  answer: string,
+  sections: string[],
+  vocabulary: string[],
+): Claim[] {
   // Keep "head of" whole across a line break (same length, so indexes hold).
   const text = answer.replace(/\bhead\s+of\b/giu, (m) => m.replace(/\s/g, ' '));
   const sentences = contextSentences(sections);
+  const chunkTexts = sections.map(normalise);
+  const wide = splitPieces(text, WIDE_BREAK);
+  const answerSentences = splitPieces(text, SENTENCE_BREAK);
   const found: Claim[] = [];
-  let previous: string[] = [];
-  for (const piece of answerPieces(text)) {
-    const own = contentWords(piece.text);
-    if (own.length) previous = own;
-    const words = own.length ? own : previous;
+  for (const piece of splitPieces(text, ANSWER_BREAK)) {
     const covered: [number, number][] = [];
     for (const [word, family] of ROLE_WORDS) {
       for (const m of piece.text.matchAll(roleRegExp(word))) {
@@ -341,10 +392,16 @@ function ungroundedRoles(answer: string, sections: string[]): Claim[] {
         // Longer role words came first: "headed up" covers "headed".
         if (covered.some(([s, e]) => start < e && end > s)) continue;
         covered.push([start, end]);
+        const at = piece.index + start;
+        const wideWords = pieceAt(wide, at)?.words ?? piece.words;
+        const entities = entitiesIn(
+          pieceAt(answerSentences, at)?.text ?? piece.text,
+          vocabulary,
+        );
         const object = contentWords(piece.text.slice(end))[0];
         const titleOnly = TITLE_NOUNS.has(word);
         const grounded =
-          words.length > 0 &&
+          piece.words.length > 0 &&
           sentences.some(
             (sentence) =>
               (!titleOnly || sentence.titleLine) &&
@@ -352,14 +409,14 @@ function ungroundedRoles(answer: string, sections: string[]): Claim[] {
                 hasRoleForm(sentence.text, form),
               ) &&
               (!object || containsTerm(sentence.text, object)) &&
-              words.filter((w) => containsTerm(sentence.text, w)).length * 2 >=
-                words.length,
+              halfOf(piece.words, sentence.text) &&
+              halfOf(wideWords, sentence.text) &&
+              entities.every((entity) =>
+                containsTerm(chunkTexts[sentence.chunk], entity),
+              ),
           );
         if (!grounded) {
-          found.push({
-            index: piece.index + start,
-            text: m[0].replace(/\s+/g, ' '),
-          });
+          found.push({ index: at, text: m[0].replace(/\s+/g, ' ') });
         }
       }
     }
@@ -395,7 +452,7 @@ export function findUngroundedClaims(
     if (!containsTerm(ctx, normalise(run.text))) found.push(run);
   }
 
-  found.push(...ungroundedRoles(text, context));
+  found.push(...ungroundedRoles(text, context, vocabulary));
 
   found.sort((a, b) => a.index - b.index);
   const seen = new Set<string>();
