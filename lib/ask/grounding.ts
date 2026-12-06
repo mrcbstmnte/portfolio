@@ -477,6 +477,68 @@ function pieceAt(pieces: Piece[], index: number): Piece | undefined {
   );
 }
 
+// Words for the verbatim-neighbourhood check: punctuation is ignored, and
+// hyphenated or apostrophised words stay whole.
+const TOKEN = /[\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*/gu;
+
+function tokensOf(
+  text: string,
+): { index: number; end: number; word: string }[] {
+  return [...text.matchAll(TOKEN)].map((m) => ({
+    index: m.index,
+    end: m.index + m[0].length,
+    word: m[0].toLowerCase(),
+  }));
+}
+
+// How many words on each side of a role word must match. One is not enough:
+// "He was the CTO." matches "…a small team with the CTO."
+const NEIGHBOURS = 2;
+
+// The context sentences that have the role word at [start, end) of the answer
+// sentence word for word, with the NEIGHBOURS words before and after it. Near
+// a sentence edge, the context sentence must start or end there too.
+function verbatimNeighbourhood(
+  sentence: string,
+  start: number,
+  end: number,
+  contextSentences: string[][],
+): number[] {
+  const tokens = tokensOf(sentence);
+  const first = tokens.findIndex((t) => t.end > start);
+  const last = tokens.findLastIndex((t) => t.index < end);
+  if (first < 0 || last < first) return [];
+  const atStart = first < NEIGHBOURS;
+  const atEnd = last >= tokens.length - NEIGHBOURS;
+  const want = tokens
+    .slice(Math.max(0, first - NEIGHBOURS), last + 1 + NEIGHBOURS)
+    .map((t) => t.word);
+  const found: number[] = [];
+  contextSentences.forEach((words, s) => {
+    for (let i = 0; i + want.length <= words.length; i++) {
+      if (atStart && i !== 0) break;
+      if (atEnd && i + want.length !== words.length) continue;
+      if (want.every((w, j) => words[i + j] === w)) {
+        found.push(s);
+        return;
+      }
+    }
+  });
+  return found;
+}
+
+// The hyphenated word around a role word ("admin-managed"), if it is one.
+function hyphenatedAround(
+  text: string,
+  start: number,
+  end: number,
+): string | undefined {
+  const left = /[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*-$/u.exec(text.slice(0, start));
+  const right = /^-[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/u.exec(text.slice(end));
+  if (!left && !right) return undefined;
+  return `${left?.[0] ?? ''}${text.slice(start, end)}${right?.[0] ?? ''}`;
+}
+
 function halfOf(words: string[], sentence: string): boolean {
   const matched = words.filter((w) => containsTerm(sentence, w)).length;
   return matched * 2 >= words.length;
@@ -528,6 +590,10 @@ function ungroundedRoles(
   const chunkTexts = groupTexts(sections);
   const wide = splitPieces(text, WIDE_BREAK);
   const answerSentences = splitPieces(text, SENTENCE_BREAK);
+  const sentenceWords = sentences.map((s) =>
+    tokensOf(s.text).map((t) => t.word),
+  );
+  const ctx = normalise(sections.join('\n'));
   const found: Claim[] = [];
   for (const piece of splitPieces(text, ANSWER_BREAK)) {
     const covered: [number, number][] = [];
@@ -543,6 +609,29 @@ function ungroundedRoles(
         const si = answerSentences.findIndex(
           (p) => at >= p.index && at < p.index + p.text.length,
         );
+        // "admin-managed galleries": the role word is part of a compound the
+        // context has whole, so it is not a role claim.
+        const compound = hyphenatedAround(text, at, piece.index + end);
+        if (
+          compound &&
+          new RegExp(
+            `(?<![\\p{L}\\p{N}_-])${escapeRegExp(normalise(compound))}(?![\\p{L}\\p{N}_-])`,
+            'u',
+          ).test(ctx)
+        ) {
+          continue;
+        }
+        // "partnered with engineers, product managers, and stakeholders":
+        // copied with both neighbouring words from one context sentence.
+        const verbatim =
+          si >= 0
+            ? verbatimNeighbourhood(
+                answerSentences[si].text,
+                at - answerSentences[si].index,
+                piece.index + end - answerSentences[si].index,
+                sentenceWords,
+              )
+            : [];
         const entities = entitiesIn(
           si >= 0 ? answerSentences[si].text : piece.text,
           vocabulary,
@@ -562,21 +651,27 @@ function ungroundedRoles(
           piece.text.slice(end).split(/,\s*(?=\p{L}{2,}(?:ing|ed)\b)/u)[0],
         )[0];
         const titleOnly = TITLE_NOUNS.has(word);
+        const named = (chunk: number) =>
+          entities.every((entity) => containsTerm(chunkTexts[chunk], entity));
         const grounded =
-          piece.words.length > 0 &&
-          sentences.some(
-            (sentence) =>
-              (!titleOnly || sentence.titleLine) &&
-              ROLE_FAMILIES[family].some((form) =>
-                hasRoleForm(sentence.roleText, form),
-              ) &&
-              (!object || containsTerm(sentence.text, object)) &&
-              halfOf(piece.words, sentence.text) &&
-              halfOf(wideWords, sentence.text) &&
-              entities.every((entity) =>
-                containsTerm(chunkTexts[sentence.chunk], entity),
-              ),
-          );
+          verbatim.some((s) => named(sentences[s].chunk)) ||
+          (piece.words.length > 0 &&
+            sentences.some(
+              (sentence) =>
+                (!titleOnly || sentence.titleLine) &&
+                // A title noun in body text is someone else's title:
+                // "partnered with … product managers" doesn't ground
+                // "managed engineers".
+                ROLE_FAMILIES[family].some(
+                  (form) =>
+                    (sentence.titleLine || !TITLE_NOUNS.has(form)) &&
+                    hasRoleForm(sentence.roleText, form),
+                ) &&
+                (!object || containsTerm(sentence.text, object)) &&
+                halfOf(piece.words, sentence.text) &&
+                halfOf(wideWords, sentence.text) &&
+                named(sentence.chunk),
+            ));
         if (!grounded) {
           found.push({ index: at, text: m[0].replace(/\s+/g, ' ') });
         }

@@ -934,4 +934,122 @@ describe('findUngroundedClaims', () => {
       ).toEqual([]);
     });
   });
+
+  describe('false alarms from the 9c re-test (verbatim compounds)', () => {
+    const names = buildNames();
+    const retrieved = (ids: string[]) =>
+      ids.map((id) => {
+        const chunk = chunks.find((c) => c.id === id);
+        if (!chunk) throw new Error(`missing chunk ${id}`);
+        return `${chunk.title}\n${chunk.text}`;
+      });
+    // The chunks retrieved for "What did he do at PayMongo?" and "What was
+    // RESIST?", in order.
+    const paymongoCtx = retrieved([
+      'profile',
+      'project-direct-online-banking-payments-context',
+      'experience-paymongo-philippines-inc-1',
+      'experience-paymongo-philippines-inc-2',
+      'project-resist-store-what-i-did',
+      'project-resist-store-overview',
+      'experience-akubo-software-philippines-inc-1',
+      'project-white-label-ecommerce-platform-problem',
+      'project-knowledgebase-and-crm-what-i-did',
+      'skills-data-storage',
+      'project-knowledgebase-and-crm-overview',
+      'skills-testing',
+    ]);
+    const resistCtx = retrieved([
+      'profile',
+      'project-resist-store-context',
+      'project-resist-store-problem',
+      'project-resist-store-impact',
+      'project-resist-store-overview',
+      'project-resist-store-what-i-did',
+      'skills-devops-tooling',
+      'skills-testing',
+      'skills-frameworks-libraries',
+      'project-white-label-ecommerce-platform-problem',
+      'experience-rakuten-travel-xchange-1',
+      'project-white-label-ecommerce-platform-impact',
+      'project-portfolio-impact',
+      'skills-languages-runtimes',
+      'education',
+      'project-direct-online-banking-payments-what-i-did',
+      'project-direct-online-banking-payments-context',
+      'skills-data-storage',
+    ]);
+    const atPaymongo = (answer: string) =>
+      findUngroundedClaims(answer, paymongoCtx, vocabulary, names);
+    const atResist = (answer: string) =>
+      findUngroundedClaims(answer, resistCtx, vocabulary, names);
+
+    // The raw Qwen3.5-2B answers from task-9-results/results-9c-run1, rows 1
+    // and 3, think block stripped.
+    const row1 = [
+      'Marc served as an Interim Technical Lead from 2023-01 to 2023-07, leading technical design and architecture decisions for Direct Online Banking (DOB) payment infrastructure supporting ~₱10 million in monthly payment volume.',
+      "He spearheaded the initial implementation of QR Ph payment processing, expanding the company's supported payment rails.",
+      'He built and maintained payment services processing online banking transactions through major Philippine banks, including BPI and UnionBank.',
+      'He partnered with engineers, product managers, and stakeholders to design and ship payment features from architecture through launch.',
+      'He ran code reviews and set testing standards that raised code quality and maintainability across the team.',
+    ].join('\n');
+    const row3 = [
+      'Marc built a streetwear store with race-safe checkout that prevented overselling by using a single stock count across all sales channels.',
+      'He integrated PayMongo for multiple payment methods including GCash, Maya, QR Ph, card, and GrabPay with signed, idempotent webhooks.',
+      'He implemented a system where checkout holds units until expiration and frees them when abandoned, with no cron jobs or queues.',
+      'Marc handled edge cases where payments land after their hold expires by recording them as paid and flagging oversold status for admin.',
+      'He built a unified "Record a sale" flow that synchronized in-person, social media, and pop-up sales with website orders into the same transaction.',
+      'Marc maintained an auditable ledger for all stock changes and added order confirmation emails, shipping fees, and admin-managed galleries.',
+    ].join('\n');
+
+    it('"product managers" copied word for word with its neighbours passes', () => {
+      expect(atPaymongo(row1)).toEqual([]);
+    });
+
+    it('"admin-managed" passes when the context has the whole compound', () => {
+      expect(atResist(row3)).toEqual([]);
+    });
+
+    it('still flags a role that only shares the word, not its neighbours', () => {
+      expect(atPaymongo('Marc worked as a product manager.')).toContain(
+        'manager',
+      );
+      expect(atPaymongo('Marc was among the product managers.')).toContain(
+        'managers',
+      );
+      expect(atResist('Marc managed the admin galleries.')).toContain(
+        'managed',
+      );
+      // Found by the sweep: a short neighbourhood ("the CTO" at a sentence
+      // end) or someone else's title ("product managers") is not Marc's role.
+      const all = chunks.map((c) => `${c.title}\n${c.text}`);
+      expect(
+        findUngroundedClaims(
+          'Marc worked at tawk.to. He was the CTO.',
+          all,
+          vocabulary,
+          names,
+        ),
+      ).toContain('CTO');
+      expect(atPaymongo('Marc managed engineers.')).toContain('managed');
+      expect(
+        atPaymongo(
+          'Marc managed engineers, product managers and stakeholders at PayMongo.',
+        ),
+      ).toContain('managed');
+      expect(
+        atPaymongo('Marc was among product managers and stakeholders.'),
+      ).toContain('managers');
+      // A compound the context doesn't have is still a role word.
+      expect(atResist('Marc built self-managed storefronts.')).toContain(
+        'managed',
+      );
+      // The site says "leading technical design…", not led.
+      expect(
+        atPaymongo(
+          'Marc led the Direct Online Banking (DOB) payment infrastructure at PayMongo, processing online transactions through major Philippine banks.',
+        ),
+      ).toContain('led');
+    });
+  });
 });
