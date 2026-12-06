@@ -145,14 +145,15 @@ Body.
 });
 
 describe('real case studies', () => {
-  it('loads the four case studies, all featured', () => {
+  it('loads the five case studies, all featured', () => {
     expect(getAllProjects().map((p) => p.slug)).toEqual([
       'resist-store',
       'white-label-ecommerce-platform',
       'direct-online-banking-payments',
       'knowledgebase-and-crm',
+      'portfolio',
     ]);
-    expect(getFeaturedProjects()).toHaveLength(4);
+    expect(getFeaturedProjects()).toHaveLength(5);
   });
 
   it('links the Valore case study to the live site', () => {
@@ -179,6 +180,7 @@ describe('real case studies', () => {
       'white-label-ecommerce-platform': 2,
       'direct-online-banking-payments': 2,
       'knowledgebase-and-crm': 4,
+      portfolio: 3,
     });
   });
 

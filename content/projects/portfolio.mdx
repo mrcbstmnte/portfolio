@@ -1,0 +1,81 @@
+---
+title: This portfolio — a static site and CV from one source of truth
+summary: The site you're on. One set of typed content files renders the home page, the case studies and a printable CV, and the build fails if any of it is wrong.
+role: Author
+year: '2026'
+tech:
+  [
+    Next.js,
+    TypeScript,
+    Tailwind CSS,
+    MDX,
+    Zod,
+    Playwright,
+    WebLLM,
+    Transformers.js,
+  ]
+type: public
+repoUrl: https://github.com/mrcbstmnte/portfolio
+demoUrl: https://mrcbstmnte.com
+featured: true
+order: 4
+screenshots:
+  - src: /projects/portfolio/01-home.webp
+    alt: 'Portfolio home page in dark mode with a "whoami" prompt, the name Marc Alain Bustamante in green, two call-to-action buttons, and the start of the experience timeline'
+    caption: 'The home page in dark mode. Section headings read like shell commands, such as git log --author=marc above Experience.'
+    width: 1600
+    height: 1000
+  - src: /projects/portfolio/02-case-study.webp
+    alt: 'RESIST case study page with a client badge, title, summary, a screenshot gallery, and a sidebar listing role, year, stack and a live site link'
+    caption: 'A case study page. Title, role, stack, links and screenshots all come from validated MDX frontmatter.'
+    width: 1600
+    height: 1000
+  - src: /projects/portfolio/03-cv.webp
+    alt: 'CV page in light mode with a Download PDF button, contact links, and Summary, Skills and Experience sections'
+    caption: 'The /cv page, built from the same data as the home page. "Download PDF" prints it with a dedicated print stylesheet.'
+    width: 1600
+    height: 1000
+---
+
+## Context
+
+I wanted one place to point recruiters and hiring managers to: who I am, what I've worked on, and a CV they can download, without keeping a separate résumé document in sync by hand.
+
+## Problem
+
+A portfolio and a CV drift apart the moment one is edited and the other isn't. Case studies need screenshots, links and metadata that are easy to get subtly wrong, and a personal site has to look right on phones, in dark and light mode, and on paper.
+
+## What I did
+
+- Built the site in Next.js 16 with the App Router, statically generating every route, and deployed it on Vercel.
+- Kept all content in `content/`: typed TypeScript files for profile, experience, skills and education, and MDX for case studies. The home page and `/cv` read from the same data, so a role is edited once.
+- Validated every content file with **Zod** at build time, including checking that each screenshot exists in `public/`. A typo in a date, URL or image path fails the build instead of shipping.
+- Made `/cv` a print-ready page, so "Download PDF" is just the browser's print dialog with a dedicated print stylesheet.
+- Gave it a terminal-flavoured look with Tailwind CSS: Geist Mono headings, a Matrix-green accent, dark and light themes, and a `command not found` 404.
+- Generated Open Graph images per page, plus a sitemap and robots file.
+- Covered it with Vitest unit tests for the content loaders and schemas, and Playwright end-to-end tests for pages, layout, SEO and the CV, all run in CI on GitHub Actions alongside lint, type checks and the build.
+
+## Ask about Marc
+
+The site has a chat panel where a visitor can ask questions about my work and get an answer from the site's own content.
+
+- **It runs in the browser.** A 2B-parameter model (Qwen3.5-2B, about 1.1 GB) runs on the visitor's GPU through WebLLM. It costs me $0, nothing a visitor types leaves their machine, and there's no server or API key to abuse. Nothing downloads until they ask.
+- **It retrieves instead of reading everything.** The indexed content is about 5,400 tokens, and the model's window is 4,096. A small embedding model (Transformers.js) ranks the chunks of an index built at build time by how close they are to the question, and the best matches that fit a budget of about 1,800 tokens go to the model.
+- **It stays on topic.** A short JSON topic check decides whether a question is about me, and a similarity floor refuses anything the content doesn't come close to covering.
+- **It checks its own answers.** The answer is held back, not streamed. A plain code check then looks for numbers, names, product terms and role claims ("led", "managed", job titles) that the retrieved text doesn't support. If one fails, the visitor sees "I'm not sure about that one" with links to the relevant pages. Every answer also carries a note that it's AI-generated, with its sources.
+
+### How well it works
+
+I wrote a small eval, 12 questions across answerable, not-in-the-content, off-topic and jailbreak, and ran it in a real browser against the real model. The full results are in [docs/ask-eval.md](https://github.com/mrcbstmnte/portfolio/blob/master/docs/ask-eval.md).
+
+- Across the three final runs it answered 7 of the 12 answerable questions, showed 1 invented fact, and refused every off-topic and trick question correctly. My bar was every answerable question, so it isn't met.
+- Across the runs the check blocked several invented details, such as an overstated part in a team project and a runaway list of database work the site never mentions. It also wrongly blocked some correct answers, some of which I fixed.
+- Earlier runs let a couple of invented roles through, which is why I tightened the prompt and added the role check.
+- The check is lexical, so it can't catch every mix-up. The one invented fact in the final runs presented work I did as part of a team as if I had done it alone. No role word was involved and every word was on the site, so it passed. The check looks at words, not meaning.
+- The design chooses "unsure" over guessing. That costs some helpfulness, and for a page that speaks for me I think it's the right trade.
+
+## Impact
+
+- One source of truth for the site and the CV.
+- Content mistakes are caught by the build, not by a visitor.
+- Live at [mrcbstmnte.com](https://mrcbstmnte.com), with the source on [GitHub](https://github.com/mrcbstmnte/portfolio).

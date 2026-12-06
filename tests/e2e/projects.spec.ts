@@ -5,6 +5,7 @@ const slugs = [
   'white-label-ecommerce-platform',
   'direct-online-banking-payments',
   'knowledgebase-and-crm',
+  'portfolio',
 ];
 
 for (const slug of slugs) {
