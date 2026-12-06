@@ -899,5 +899,39 @@ describe('findUngroundedClaims', () => {
         expect(check(answer), answer).toEqual([]);
       }
     });
+
+    it('a "+" after a unit, or "or more"/"and upward" after a few words, says "over N"', () => {
+      const dob = ['Direct Online Banking\nDOB supported ~₱10M a month.'];
+      for (const [answer, claim] of [
+        ['DOB supported ₱10M+ a month.', '₱10M+'],
+        [
+          'DOB supported ₱10 million a month or more.',
+          '₱10 million a month or more',
+        ],
+        ['DOB supported ₱10 million and upward.', '₱10 million and upward'],
+        ['DOB supported ₱10 million and upwards.', '₱10 million and upwards'],
+      ]) {
+        expect(
+          findUngroundedClaims(answer, dob, vocabulary, names),
+          answer,
+        ).toEqual([claim]);
+      }
+      expect(
+        findUngroundedClaims(
+          'Marc has 9+ years of experience.',
+          ['Profile\nMarc has 9+ years of experience.'],
+          vocabulary,
+          names,
+        ),
+      ).toEqual([]);
+      expect(
+        findUngroundedClaims(
+          'DOB supported ₱10M+ a month.',
+          ['Direct Online Banking\nDOB supported ₱10M+ a month.'],
+          vocabulary,
+          names,
+        ),
+      ).toEqual([]);
+    });
   });
 });

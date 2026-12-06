@@ -252,13 +252,14 @@ function qualifierBefore(
     : undefined;
 }
 
-// "N+", "N or more", "N and over" right after a number ("₱10 million or
-// more"): the same as "over N". Returns the end of the qualifier.
+// "N+" (also "₱10M+"), "N or more", "N and over/upward" up to 3 words after
+// a number ("₱10 million a month or more"): the same as "over N". Returns the
+// end of the qualifier.
 function qualifierAfter(text: string, end: number): number | undefined {
   const m = text
     .slice(end)
     .match(
-      /^(?:\+|(?:\s+\p{L}+)?\s+(?:or\s+(?:more|over|above)|and\s+(?:over|above|up)(?!\s+(?:the|a|an|his|its|their)(?![\p{L}])))(?![\p{L}]))/iu,
+      /^(?:\p{L}*\+|(?:\s+\p{L}+){0,3}\s+(?:or\s+(?:more|over|above)|and\s+(?:over|above|up|upwards?)(?!\s+(?:the|a|an|his|its|their|to)(?![\p{L}])))(?![\p{L}]))/iu,
     );
   return m ? end + m[0].length : undefined;
 }
@@ -268,10 +269,10 @@ function qualifierClass(qualifier: string): number {
 }
 
 // Whether the context has the number with a qualifier of the same class.
-// "9+" counts as "over" and "at least".
+// "9+" and "10M+" count as "over" and "at least".
 function contextQualifies(ctx: string, number: string, cls: number): boolean {
   const re = new RegExp(
-    `(?<![\\d.])${escapeRegExp(number)}(?!\\d|\\.\\d)(\\+)?`,
+    `(?<![\\d.])${escapeRegExp(number)}(?!\\d|\\.\\d)(?:\\p{L}*(\\+))?`,
     'gu',
   );
   for (const m of ctx.matchAll(re)) {
