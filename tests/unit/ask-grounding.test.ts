@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChunks, buildVocabulary } from '@/lib/ask/chunks';
+import { buildChunks, buildNames, buildVocabulary } from '@/lib/ask/chunks';
 import { findUngroundedClaims } from '@/lib/ask/grounding';
 
 const chunks = buildChunks();
@@ -515,6 +515,72 @@ describe('findUngroundedClaims', () => {
       ]) {
         expect(checkAll(answer), answer).toContain(role);
       }
+    });
+  });
+
+  describe('role-check residuals (round 4)', () => {
+    const all = chunks.map((c) => `${c.title}\n${c.text}`);
+    const names = buildNames();
+    const check = (answer: string) =>
+      findUngroundedClaims(answer, all, vocabulary, names);
+
+    it('a role form right after "to" in the context grounds nothing', () => {
+      // tawk.to's chunk: customers needed "a way to manage the contacts".
+      for (const answer of [
+        'Marc managed the Knowledgebase at tawk.to.',
+        'Marc managed the contacts at tawk.to.',
+        'At tawk.to Marc managed the contacts they talk to.',
+      ]) {
+        expect(check(answer), answer).toContain('managed');
+      }
+    });
+
+    it('a role sentence with no name borrows the previous sentence names', () => {
+      for (const [answer, role] of [
+        [
+          'Marc built Valore. He led technical design and architecture decisions.',
+          'led',
+        ],
+        ['Marc worked at tawk.to. He was Interim Technical Lead.', 'Lead'],
+        ['Marc built RESIST. He ran code reviews.', 'ran'],
+        [
+          'Marc worked on Valore.\nHe spearheaded the initial implementation of QR Ph.',
+          'spearheaded',
+        ],
+      ]) {
+        expect(check(answer), answer).toContain(role);
+      }
+    });
+
+    it('borrowed or own names that match the supporting chunk pass', () => {
+      for (const answer of [
+        'Marc worked at PayMongo. He was Interim Technical Lead.',
+        // SplitDragon: "Led front-end development, building customer-facing
+        // landing pages". Ruby on Rails and React.js aren't company names.
+        'Marc has worked with Ruby on Rails and React.js. He led front-end development.',
+        'Marc has worked at tawk.to, PayMongo and Montani. At PayMongo he was Interim Technical Lead.',
+      ]) {
+        expect(check(answer), answer).toEqual([]);
+      }
+    });
+
+    it('a name elsewhere in the same project counts as in the chunk', () => {
+      // The supporting sentence is in the DOB "What I did" chunk; PayMongo is
+      // named in the same project's "Context" chunk.
+      expect(
+        check(
+          'At PayMongo, Marc owned technical design and architecture decisions for the DOB infrastructure.',
+        ),
+      ).toEqual([]);
+    });
+
+    it('faithful PayMongo roles stay grounded', () => {
+      expect(check('Marc was Interim Technical Lead at PayMongo.')).toEqual([]);
+      expect(
+        check(
+          'At PayMongo, Marc led Direct Online Banking (DOB) payment infrastructure.',
+        ),
+      ).toEqual([]);
     });
   });
 });

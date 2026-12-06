@@ -12,6 +12,7 @@ export type AskIndex = {
   contentHash: string;
   embedModel: string;
   vocabulary: string[];
+  names: string[];
   chunks: IndexedChunk[];
 };
 

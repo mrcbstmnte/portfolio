@@ -72,7 +72,12 @@ export async function askQuestion(args: {
   if (truncated) return { kind: 'unsure', text: COPY.unsure, sources };
 
   const context = chunks.map((c) => `${c.title}\n${c.text}`);
-  const ungrounded = findUngroundedClaims(answer, context, index.vocabulary);
+  const ungrounded = findUngroundedClaims(
+    answer,
+    context,
+    index.vocabulary,
+    index.names,
+  );
   if (ungrounded.length) {
     return { kind: 'unsure', text: COPY.unsure, sources };
   }

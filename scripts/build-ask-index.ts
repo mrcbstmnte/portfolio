@@ -1,7 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pipeline } from '@huggingface/transformers';
-import { buildChunks, buildVocabulary, contentHash } from '@/lib/ask/chunks';
+import {
+  buildChunks,
+  buildNames,
+  buildVocabulary,
+  contentHash,
+} from '@/lib/ask/chunks';
 import { EMBED_MODEL_ID } from '@/lib/ask/config';
 import type { AskIndex } from '@/lib/ask/types';
 
@@ -29,6 +34,7 @@ async function main() {
     contentHash: contentHash(chunks, EMBED_MODEL_ID),
     embedModel: EMBED_MODEL_ID,
     vocabulary: buildVocabulary(),
+    names: buildNames(),
     chunks: indexed,
   };
 

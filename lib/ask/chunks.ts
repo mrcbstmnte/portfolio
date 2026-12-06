@@ -151,6 +151,17 @@ export function buildVocabulary(): string[] {
   return [...terms];
 }
 
+// Company names and short project titles: the names a role claim can be
+// about, used by the grounding check across answer sentences.
+export function buildNames(): string[] {
+  const names = new Set<string>();
+  for (const company of experience) names.add(company.name);
+  for (const project of getAllProjects()) {
+    names.add(project.title.split(' — ')[0]);
+  }
+  return [...names];
+}
+
 export function contentHash(chunks: Chunk[], embedModel: string): string {
   return createHash('sha256')
     .update(JSON.stringify({ embedModel, chunks }))

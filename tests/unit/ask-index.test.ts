@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EMBED_MODEL_ID } from '@/lib/ask/config';
-import { buildChunks, contentHash } from '@/lib/ask/chunks';
+import { buildChunks, buildNames, contentHash } from '@/lib/ask/chunks';
 import type { AskIndex } from '@/lib/ask/types';
 
 const index = JSON.parse(
@@ -25,6 +25,23 @@ describe('ask index', () => {
       );
       expect(Math.abs(norm - 1)).toBeLessThan(1e-3);
     }
+  });
+
+  it('names match buildNames()', () => {
+    expect(index.names).toEqual(buildNames());
+  });
+
+  it('names are company names and short project titles', () => {
+    const names = buildNames();
+    for (const name of [
+      'PayMongo Philippines Inc.',
+      'tawk.to',
+      'RESIST',
+      'Valore',
+    ]) {
+      expect(names).toContain(name);
+    }
+    expect(names.some((n) => n.includes(' — '))).toBe(false);
   });
 
   it('ids match buildChunks()', () => {

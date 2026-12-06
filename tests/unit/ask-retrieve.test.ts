@@ -12,6 +12,7 @@ const index: AskIndex = {
   contentHash: 'h',
   embedModel: 'm',
   vocabulary: [],
+  names: [],
   chunks: [
     chunk('profile', [0, 0, 1]),
     chunk('c', [0, 1, 0]),

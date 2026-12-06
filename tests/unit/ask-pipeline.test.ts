@@ -8,6 +8,7 @@ const index: AskIndex = {
   contentHash: 'test',
   embedModel: 'test',
   vocabulary: ['Stripe', 'Google'],
+  names: [],
   chunks: [
     {
       id: 'profile',

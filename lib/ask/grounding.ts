@@ -300,7 +300,14 @@ const SENTENCE_BREAK = /[.!?]+(?=\s|$)|\n+/gu;
 const CONTEXT_LINE = /\n+/u;
 const CONTEXT_SENTENCE = /[.!?]+(?=\s|$)/u;
 
-type ContextSentence = { text: string; titleLine: boolean; chunk: number };
+// roleText drops infinitives: "a way to manage the contacts" says what
+// customers needed, not that anyone managed anything.
+type ContextSentence = {
+  text: string;
+  roleText: string;
+  titleLine: boolean;
+  chunk: number;
+};
 
 // A chunk's first line is its title; chunks.ts writes roles as "Role: …".
 function contextSentences(sections: string[]): ContextSentence[] {
@@ -311,9 +318,44 @@ function contextSentences(sections: string[]): ContextSentence[] {
         .split(CONTEXT_SENTENCE)
         .map(normalise)
         .filter((text) => text)
-        .map((text) => ({ text, titleLine, chunk }));
+        .map((text) => ({
+          text,
+          // Not the "to" in "tawk.to".
+          roleText: text.replace(/(?<![\p{L}\p{N}_.])to\s+\p{L}+/gu, ''),
+          titleLine,
+          chunk,
+        }));
     }),
   );
+}
+
+// Which chunks belong together, from the text chunks.ts writes: experience
+// chunks by their "Company:" line, project chunks by the short project title
+// their title line starts with ("RESIST — … — Context", "Valore (overview)").
+function groupOf(section: string, chunk: number): string {
+  const company = /^company:\s*(.+)$/imu.exec(section);
+  if (company) return `company:${normalise(company[1])}`;
+  const title = section.split('\n')[0];
+  if (title.includes(' — ') || title.endsWith(' (overview)')) {
+    const project = title.replace(/ \(overview\)$/u, '').split(' — ')[0];
+    return `project:${normalise(project)}`;
+  }
+  return `chunk:${chunk}`;
+}
+
+// For each chunk, the text of every chunk in its group: a name counts as in
+// the supporting chunk if any chunk of the same project or company has it.
+function groupTexts(sections: string[]): string[] {
+  const groups = sections.map(groupOf);
+  const texts = new Map<string, string>();
+  sections.forEach((section, i) => {
+    const prior = texts.get(groups[i]);
+    texts.set(
+      groups[i],
+      prior ? `${prior}\n${normalise(section)}` : normalise(section),
+    );
+  });
+  return groups.map((group) => texts.get(group)!);
 }
 
 // A piece of the answer with its content words. A piece with none ("He led
@@ -349,6 +391,17 @@ function halfOf(words: string[], sentence: string): boolean {
   return matched * 2 >= words.length;
 }
 
+// Whether an entity is a company or project name, or the start of one
+// ("PayMongo" for "PayMongo Philippines Inc."). Entities are normalised.
+function isName(entity: string, names: string[]): boolean {
+  return names.some((name) => {
+    const n = normalise(name);
+    return (
+      n === entity || n.startsWith(`${entity} `) || containsTerm(entity, n)
+    );
+  });
+}
+
 // The names in an answer sentence: capitalised runs, as rule 3 finds them,
 // and lowercase vocabulary names such as "tawk.to".
 function entitiesIn(sentence: string, vocabulary: string[]): string[] {
@@ -375,11 +428,12 @@ function ungroundedRoles(
   answer: string,
   sections: string[],
   vocabulary: string[],
+  names: string[],
 ): Claim[] {
   // Keep "head of" whole across a line break (same length, so indexes hold).
   const text = answer.replace(/\bhead\s+of\b/giu, (m) => m.replace(/\s/g, ' '));
   const sentences = contextSentences(sections);
-  const chunkTexts = sections.map(normalise);
+  const chunkTexts = groupTexts(sections);
   const wide = splitPieces(text, WIDE_BREAK);
   const answerSentences = splitPieces(text, SENTENCE_BREAK);
   const found: Claim[] = [];
@@ -394,10 +448,22 @@ function ungroundedRoles(
         covered.push([start, end]);
         const at = piece.index + start;
         const wideWords = pieceAt(wide, at)?.words ?? piece.words;
+        const si = answerSentences.findIndex(
+          (p) => at >= p.index && at < p.index + p.text.length,
+        );
         const entities = entitiesIn(
-          pieceAt(answerSentences, at)?.text ?? piece.text,
+          si >= 0 ? answerSentences[si].text : piece.text,
           vocabulary,
         );
+        // "Marc built Valore. He led…": a role sentence that names no company
+        // or project is about the previous sentence's.
+        if (si > 0 && !entities.some((e) => isName(e, names))) {
+          entities.push(
+            ...entitiesIn(answerSentences[si - 1].text, vocabulary).filter(
+              (e) => isName(e, names),
+            ),
+          );
+        }
         const object = contentWords(piece.text.slice(end))[0];
         const titleOnly = TITLE_NOUNS.has(word);
         const grounded =
@@ -406,7 +472,7 @@ function ungroundedRoles(
             (sentence) =>
               (!titleOnly || sentence.titleLine) &&
               ROLE_FAMILIES[family].some((form) =>
-                hasRoleForm(sentence.text, form),
+                hasRoleForm(sentence.roleText, form),
               ) &&
               (!object || containsTerm(sentence.text, object)) &&
               halfOf(piece.words, sentence.text) &&
@@ -424,10 +490,13 @@ function ungroundedRoles(
   return found;
 }
 
+// context: one string per retrieved chunk (title + '\n' + text).
+// names: company names and short project titles (AskIndex.names).
 export function findUngroundedClaims(
   answer: string,
   context: string[],
   vocabulary: string[],
+  names: string[] = [],
 ): string[] {
   const text = answer.replace(/’/g, "'");
   const ctx = normalise(context.join('\n'));
@@ -452,7 +521,7 @@ export function findUngroundedClaims(
     if (!containsTerm(ctx, normalise(run.text))) found.push(run);
   }
 
-  found.push(...ungroundedRoles(text, context, vocabulary));
+  found.push(...ungroundedRoles(text, context, vocabulary, names));
 
   found.sort((a, b) => a.index - b.index);
   const seen = new Set<string>();
