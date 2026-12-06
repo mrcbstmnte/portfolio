@@ -203,6 +203,53 @@ function numbersIn(text: string): string[] {
   return text.replace(/(\d),(?=\d)/g, '$1').match(/\d+(?:\.\d+)?/g) ?? [];
 }
 
+// Qualifiers that make a number say more or less than the bare number. "~",
+// "about", "around"… are approximate and support none of them.
+const QUALIFIER_CLASSES = [
+  ['over', 'more than', 'exceeding'],
+  ['at least'],
+  ['nearly', 'almost'],
+  ['under', 'less than'],
+  ['up to'],
+];
+const QUALIFIER = new RegExp(
+  `(?<![\\p{L}])(${QUALIFIER_CLASSES.flat().join('|').replace(/ /g, '\\s+')})(?![\\p{L}])`,
+  'giu',
+);
+
+// The qualifier within the 3 words before a number, if any: "over ₱10".
+function qualifierBefore(
+  text: string,
+  index: number,
+): { index: number; qualifier: string } | undefined {
+  const before = text.slice(0, index).replace(/\S*$/u, '');
+  const window = before.match(/(?:\S+\s+){0,3}$/u)![0];
+  const start = before.length - window.length;
+  const last = [...window.matchAll(QUALIFIER)].at(-1);
+  return last
+    ? { index: start + last.index, qualifier: normalise(last[1]) }
+    : undefined;
+}
+
+function qualifierClass(qualifier: string): number {
+  return QUALIFIER_CLASSES.findIndex((c) => c.includes(qualifier));
+}
+
+// Whether the context has the number with a qualifier of the same class.
+// "9+" counts as "over" and "at least".
+function contextQualifies(ctx: string, number: string, cls: number): boolean {
+  const re = new RegExp(
+    `(?<![\\d.])${escapeRegExp(number)}(?!\\d|\\.\\d)(\\+)?`,
+    'gu',
+  );
+  for (const m of ctx.matchAll(re)) {
+    if (m[1] && cls <= 1) return true;
+    const q = qualifierBefore(ctx, m.index);
+    if (q && qualifierClass(q.qualifier) === cls) return true;
+  }
+  return false;
+}
+
 function containsTerm(haystack: string, term: string): boolean {
   return termRegExp(term, 'iu').test(haystack);
 }
@@ -397,6 +444,10 @@ function pieceAt(pieces: Piece[], index: number): Piece | undefined {
   );
 }
 
+function missing(words: string[], sentence: string): number {
+  return words.filter((w) => !containsTerm(sentence, w)).length;
+}
+
 function halfOf(words: string[], sentence: string): boolean {
   const matched = words.filter((w) => containsTerm(sentence, w)).length;
   return matched * 2 >= words.length;
@@ -518,17 +569,23 @@ function ungroundedRoles(
               (!object || containsTerm(sentence.text, object)) &&
               halfOf(piece.words, sentence.text) &&
               (halfOf(wideWords, sentence.text) ||
-                // Or each other clause is said by a sentence of the same
-                // project or company, starting with the clause's first
-                // content word, usually its verb ("built", not "architected").
+                // Or the role clause misses at most one of its words here,
+                // and each other clause is said by a sentence of the same
+                // project or company that misses at most one of its words,
+                // contains its first content word, usually its verb
+                // ("built", not "architected"), and every name in it.
                 (rest.length > 0 &&
+                  missing(piece.words, sentence.text) <= 1 &&
                   rest.every((p) =>
                     sentences.some(
                       (s) =>
                         groups[s.chunk] === groups[sentence.chunk] &&
-                        halfOf(p.words, s.text) &&
+                        missing(p.words, s.text) <= 1 &&
                         (p.words.length === 0 ||
-                          containsTerm(s.text, p.words[0])),
+                          containsTerm(s.text, p.words[0])) &&
+                        capitalisedRuns(p.text).every((run) =>
+                          containsTerm(s.text, normalise(run.text)),
+                        ),
                     ),
                   ))) &&
               entities.every((entity) =>
@@ -557,10 +614,21 @@ export function findUngroundedClaims(
   const ctxNumbers = new Set(numbersIn(ctx));
   const found: Claim[] = [];
 
-  for (const m of text
-    .replace(/(\d),(?=\d)/g, '$1')
-    .matchAll(/\d+(?:\.\d+)?/g)) {
-    if (!ctxNumbers.has(m[0])) found.push({ index: m.index, text: m[0] });
+  const plain = text.replace(/(\d),(?=\d)/g, '$1');
+  const ctxPlain = ctx.replace(/(\d),(?=\d)/g, '$1');
+  for (const m of plain.matchAll(/\d+(?:\.\d+)?/g)) {
+    if (!ctxNumbers.has(m[0])) {
+      found.push({ index: m.index, text: m[0] });
+      continue;
+    }
+    // "over ₱10 million" needs "over" (or "more than"…) in the context too.
+    const q = qualifierBefore(plain, m.index);
+    if (q && !contextQualifies(ctxPlain, m[0], qualifierClass(q.qualifier))) {
+      found.push({
+        index: q.index,
+        text: plain.slice(q.index, m.index + m[0].length).replace(/\s+/g, ' '),
+      });
+    }
   }
 
   for (const term of vocabulary) {

@@ -616,13 +616,14 @@ describe('findUngroundedClaims', () => {
     const run3 =
       'Marc worked as a Senior Software Engineer and Interim Technical Lead at PayMongo Philippines Inc. from 2023, leading technical design and architecture decisions for Direct Online Banking (DOB) payment infrastructure supporting over ₱10 million in monthly volume. He spearheaded the initial implementation of QR Ph payment processing and built and maintained payment services processing online banking transactions through major Philippine banks like BPI and UnionBank. Additionally, he built and maintained payment services powering transactions through Philippine banks, mentored junior engineers, and set testing standards that raised code quality and maintainability across the team.';
 
-    it('the faithful run 3 answer passes', () => {
-      expect(check(run3)).toEqual([]);
+    it('the run 3 answer flags only "over ₱10", where the site says ~₱10', () => {
+      expect(check(run3)).toEqual(['over ₱10']);
+      expect(check(run3.replace('over ₱10', '~₱10'))).toEqual([]);
     });
 
     it('runs 1 and 2 flag only "led" where the site says spearheaded or ran', () => {
       expect(check(run1)).toEqual(['led']);
-      expect(check(run2)).toEqual(['led']);
+      expect(check(run2)).toEqual(['over ₱10', 'led']);
     });
 
     it('a sentence adverb is not a name', () => {
@@ -755,6 +756,93 @@ describe('findUngroundedClaims', () => {
           findUngroundedClaims(answer, all, vocabulary, names),
           answer,
         ).toContain(role);
+      }
+    });
+
+    it('an "and" clause must match its supporting sentence almost word for word', () => {
+      // Each pairs a real verb with a wrong object or name from the same
+      // company or project.
+      const all = chunks.map((c) => `${c.title}\n${c.text}`);
+      for (const [answer, role] of [
+        [
+          'Marc spearheaded QR Ph payment processing and developed QR Ph payment services powering transactions through Philippine banks.',
+          'spearheaded',
+        ],
+        [
+          'Marc spearheaded QR Ph payment processing and improved reliability of QR Ph services.',
+          'spearheaded',
+        ],
+        [
+          'Marc spearheaded QR Ph payment processing and partnered with BPI and UnionBank to design payment features.',
+          'spearheaded',
+        ],
+        [
+          'Marc spearheaded QR Ph payment processing and translated BPI requirements into QR Ph implementations.',
+          'spearheaded',
+        ],
+        [
+          'Marc acted as Interim Technical Lead and mentored junior software engineers on QR Ph.',
+          'Lead',
+        ],
+        [
+          'Marc spearheaded QR Ph payment processing and owned technical design for the entire company.',
+          'owned',
+        ],
+        [
+          'Marc led the migration of the payment gateway and developed transactional email templates for the payment gateway.',
+          'led',
+        ],
+      ]) {
+        expect(
+          findUngroundedClaims(answer, all, vocabulary, names),
+          answer,
+        ).toContain(role);
+      }
+    });
+
+    it('an overstating or understating qualifier needs the same one in the context', () => {
+      // The site says "~₱10 million in monthly payment volume".
+      for (const [answer, claim] of [
+        [
+          'Direct Online Banking supported over ₱10 million in monthly payment volume.',
+          'over ₱10',
+        ],
+        [
+          'Direct Online Banking supported more than ₱10 million in monthly payment volume.',
+          'more than ₱10',
+        ],
+        [
+          'Direct Online Banking supported at least ₱10 million in monthly payment volume.',
+          'at least ₱10',
+        ],
+        [
+          'Direct Online Banking supported nearly ₱10 million in monthly payment volume.',
+          'nearly ₱10',
+        ],
+        [
+          'Direct Online Banking supported up to ₱10 million in monthly payment volume.',
+          'up to ₱10',
+        ],
+        [
+          'Direct Online Banking supported under ₱10 million in monthly payment volume.',
+          'under ₱10',
+        ],
+      ]) {
+        expect(check(answer), answer).toEqual([claim]);
+      }
+    });
+
+    it('approximate or matching qualifiers pass', () => {
+      for (const answer of [
+        'Direct Online Banking supported ~₱10 million in monthly payment volume.',
+        'Direct Online Banking supported about ₱10 million in monthly payment volume.',
+        'Direct Online Banking supported around ₱10 million in monthly payment volume.',
+        'Direct Online Banking supported ₱10 million in monthly payment volume.',
+        // The profile says "9+ years".
+        'Marc has over 9 years of experience.',
+        'Marc has more than 9 years of experience.',
+      ]) {
+        expect(check(answer), answer).toEqual([]);
       }
     });
   });
