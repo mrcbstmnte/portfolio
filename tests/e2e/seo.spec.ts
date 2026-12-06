@@ -39,6 +39,7 @@ test('sitemap lists home, CV and every case study', async ({ request }) => {
     '/projects/white-label-ecommerce-platform',
     '/projects/direct-online-banking-payments',
     '/projects/knowledgebase-and-crm',
+    '/projects/portfolio',
   ]) {
     expect(body).toContain(path);
   }
