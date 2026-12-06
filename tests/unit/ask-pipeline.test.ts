@@ -46,6 +46,7 @@ const index: AskIndex = {
 function fakeEngine(opts: {
   topic?: string;
   answer?: string;
+  truncated?: boolean;
   query?: number[];
 }) {
   const calls = {
@@ -68,7 +69,7 @@ function fakeEngine(opts: {
       calls.stream++;
       const answer = opts.answer ?? 'Marc built the Stripe checkout flow.';
       for (const piece of answer.match(/\S+\s*/g) ?? []) onDelta(piece);
-      return answer;
+      return { text: answer, truncated: opts.truncated ?? false };
     },
   };
   return { engine, calls };
@@ -172,6 +173,55 @@ describe('askQuestion', () => {
       expect(out.text).toBe(COPY.unsure);
       expect(out.sources.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('askQuestion answer checks', () => {
+  const ask = (engine: AskEngine) =>
+    askQuestion({
+      engine,
+      index,
+      question: 'What payment systems has he built?',
+      history: [],
+    });
+
+  it('an answer cut off by the token cap is unsure, with sources', async () => {
+    const { engine } = fakeEngine({ truncated: true });
+    const out = await ask(engine);
+    expect(out).toEqual({
+      kind: 'unsure',
+      text: COPY.unsure,
+      sources: [
+        { title: 'Payments Platform', url: '/work/payments' },
+        { title: 'Travel Booking', url: '/work/travel' },
+      ],
+    });
+  });
+
+  it('a refusal written by the answer model is off-topic', async () => {
+    const { engine } = fakeEngine({ answer: `  ${COPY.refusal}\n` });
+    expect(await ask(engine)).toEqual({
+      kind: 'off-topic',
+      text: COPY.refusal,
+    });
+  });
+
+  it('a refusal with a curly apostrophe is off-topic', async () => {
+    const { engine } = fakeEngine({ answer: COPY.refusal.replace("'", '’') });
+    expect(await ask(engine)).toEqual({
+      kind: 'off-topic',
+      text: COPY.refusal,
+    });
+  });
+
+  it('an answer containing the refusal is off-topic', async () => {
+    const { engine } = fakeEngine({
+      answer: `Sorry. ${COPY.refusal} Ask about his work.`,
+    });
+    expect(await ask(engine)).toEqual({
+      kind: 'off-topic',
+      text: COPY.refusal,
+    });
   });
 });
 

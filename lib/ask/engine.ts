@@ -5,10 +5,11 @@ export interface AskEngine {
   load(onProgress: (p: LoadProgress) => void): Promise<void>;
   embed(text: string): Promise<number[]>;
   complete(messages: ChatMessage[], jsonSchema: string): Promise<string>;
+  // truncated: the reply hit the token cap and stopped mid-answer.
   stream(
     messages: ChatMessage[],
     onDelta: (delta: string) => void,
-  ): Promise<string>;
+  ): Promise<{ text: string; truncated: boolean }>;
 }
 
 declare global {

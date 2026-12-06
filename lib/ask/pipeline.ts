@@ -54,7 +54,7 @@ export async function askQuestion(args: {
   }
 
   let soFar = '';
-  const answer = await engine.stream(
+  const { text: answer, truncated } = await engine.stream(
     buildAnswerMessages(question, chunks, history),
     (delta) => {
       soFar += delta;
@@ -62,9 +62,17 @@ export async function askQuestion(args: {
     },
   );
 
+  // The answer model was told to refuse with this exact text.
+  if (answer.replace(/’/g, "'").includes(COPY.refusal)) {
+    return { kind: 'off-topic', text: COPY.refusal };
+  }
+
+  const sources = sourcesOf(chunks);
+  // A capped answer stopped mid-sentence; don't show half a claim.
+  if (truncated) return { kind: 'unsure', text: COPY.unsure, sources };
+
   const context = chunks.map((c) => `${c.title}\n${c.text}`);
   const ungrounded = findUngroundedClaims(answer, context, index.vocabulary);
-  const sources = sourcesOf(chunks);
   if (ungrounded.length) {
     return { kind: 'unsure', text: COPY.unsure, sources };
   }

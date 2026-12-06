@@ -66,7 +66,7 @@ async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
           onDelta(part);
         }
         w.__fakeStreamDone = true;
-        return parts.join('');
+        return { text: parts.join(''), truncated: false };
       },
     };
   }, opts);

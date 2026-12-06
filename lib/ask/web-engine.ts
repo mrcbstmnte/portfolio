@@ -3,7 +3,7 @@ import {
   hasModelInCache,
   type WebWorkerMLCEngine,
 } from '@mlc-ai/web-llm';
-import { MODEL_ID } from './config';
+import { MAX_ANSWER_TOKENS, MAX_TOPIC_TOKENS, MODEL_ID } from './config';
 import type { AskEngine } from './engine';
 import type { ChatMessage, LoadProgress } from './types';
 
@@ -169,6 +169,7 @@ export function createWebEngine(): AskEngine {
         messages,
         response_format: { type: 'json_object', schema: jsonSchema },
         temperature: 0,
+        max_tokens: MAX_TOPIC_TOKENS,
         extra_body: { enable_thinking: false },
       });
       return withoutThinking(reply.choices[0]?.message.content ?? '');
@@ -179,12 +180,17 @@ export function createWebEngine(): AskEngine {
         messages,
         stream: true,
         temperature: 0.3,
+        max_tokens: MAX_ANSWER_TOKENS,
         extra_body: { enable_thinking: false },
       });
       let raw = '';
       let text = '';
+      let truncated = false;
       for await (const chunk of chunks) {
-        raw += chunk.choices[0]?.delta.content ?? '';
+        const choice = chunk.choices[0];
+        raw += choice?.delta.content ?? '';
+        // The final chunk says why generation stopped; 'length' is the cap.
+        if (choice?.finish_reason === 'length') truncated = true;
         const next = withoutThinking(raw);
         if (next.length > text.length) {
           const delta = next.slice(text.length);
@@ -192,7 +198,7 @@ export function createWebEngine(): AskEngine {
           onDelta(delta);
         }
       }
-      return text;
+      return { text, truncated };
     },
   };
 }

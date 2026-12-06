@@ -1,11 +1,14 @@
 export const MODEL_ID = 'Qwen3.5-2B-q4f16_1-MLC';
-export const MODEL_DOWNLOAD_LABEL = '1.3 GB';
+export const MODEL_DOWNLOAD_LABEL = '1.1 GB';
 export const EMBED_MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
 
 export const CONTEXT_BUDGET_TOKENS = 1800;
 export const MAX_QUESTION_CHARS = 300;
 export const HISTORY_PAIRS = 2;
 export const OFF_TOPIC_FLOOR = 0.15;
+// Token caps: a capped answer is shown as unsure, never cut off mid-claim.
+export const MAX_ANSWER_TOKENS = 256;
+export const MAX_TOPIC_TOKENS = 32;
 
 export const COPY = {
   refusal: "I can only answer questions about Marc's work and experience.",
