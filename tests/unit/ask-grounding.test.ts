@@ -724,5 +724,38 @@ describe('findUngroundedClaims', () => {
         ).toContain(role);
       }
     });
+
+    it('a clause joined by "and" needs its verb in the sentence that says it', () => {
+      // The site says built, developed, designed or led; never architected
+      // or launched.
+      const all = chunks.map((c) => `${c.title}\n${c.text}`);
+      for (const [answer, role] of [
+        [
+          'Marc spearheaded the initial implementation of QR Ph payment processing and architected Direct Online Banking (DOB) payment services powering transactions through Philippine banks.',
+          'spearheaded',
+        ],
+        [
+          "Marc led migration of the platform's payment gateway and launched the multi-storefront white-label e-commerce platform from concept to production.",
+          'led',
+        ],
+        [
+          'Marc spearheaded the initial implementation of QR Ph payment processing and designed the Direct Online Banking payment infrastructure supporting monthly payment volume.',
+          'spearheaded',
+        ],
+        [
+          "Marc led front-end development and architected the company's online marketplace platform for sellers.",
+          'led',
+        ],
+        [
+          'Marc spearheaded QR Ph payment processing and architected BPI and UnionBank integrations.',
+          'spearheaded',
+        ],
+      ]) {
+        expect(
+          findUngroundedClaims(answer, all, vocabulary, names),
+          answer,
+        ).toContain(role);
+      }
+    });
   });
 });

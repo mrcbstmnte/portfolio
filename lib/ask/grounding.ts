@@ -519,13 +519,16 @@ function ungroundedRoles(
               halfOf(piece.words, sentence.text) &&
               (halfOf(wideWords, sentence.text) ||
                 // Or each other clause is said by a sentence of the same
-                // project or company.
+                // project or company, starting with the clause's first
+                // content word, usually its verb ("built", not "architected").
                 (rest.length > 0 &&
                   rest.every((p) =>
                     sentences.some(
                       (s) =>
                         groups[s.chunk] === groups[sentence.chunk] &&
-                        halfOf(p.words, s.text),
+                        halfOf(p.words, s.text) &&
+                        (p.words.length === 0 ||
+                          containsTerm(s.text, p.words[0])),
                     ),
                   ))) &&
               entities.every((entity) =>
