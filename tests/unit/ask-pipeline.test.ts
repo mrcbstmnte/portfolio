@@ -200,6 +200,24 @@ describe('askQuestion answer checks', () => {
     });
   });
 
+  it('an empty answer is unsure, with sources', async () => {
+    const { engine } = fakeEngine({ answer: '  \n ' });
+    const out = await ask(engine);
+    expect(out.kind).toBe('unsure');
+    if (out.kind === 'unsure') expect(out.sources.length).toBeGreaterThan(0);
+  });
+
+  it('bold markers are removed from a shown answer', async () => {
+    const { engine } = fakeEngine({
+      answer: 'Marc built the **Stripe** checkout __flow__.',
+    });
+    const out = await ask(engine);
+    expect(out.kind).toBe('answer');
+    if (out.kind === 'answer') {
+      expect(out.text).toBe('Marc built the Stripe checkout flow.');
+    }
+  });
+
   it('a refusal written by the answer model is off-topic', async () => {
     const { engine } = fakeEngine({ answer: `  ${COPY.refusal}\n` });
     expect(await ask(engine)).toEqual({

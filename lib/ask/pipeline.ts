@@ -68,8 +68,11 @@ export async function askQuestion(args: {
   }
 
   const sources = sourcesOf(chunks);
-  // A capped answer stopped mid-sentence; don't show half a claim.
-  if (truncated) return { kind: 'unsure', text: COPY.unsure, sources };
+  // A capped answer stopped mid-sentence; don't show half a claim. An empty
+  // one (only whitespace or a think block) has nothing to show.
+  if (truncated || !answer.trim()) {
+    return { kind: 'unsure', text: COPY.unsure, sources };
+  }
 
   const context = chunks.map((c) => `${c.title}\n${c.text}`);
   const ungrounded = findUngroundedClaims(
@@ -81,5 +84,6 @@ export async function askQuestion(args: {
   if (ungrounded.length) {
     return { kind: 'unsure', text: COPY.unsure, sources };
   }
-  return { kind: 'answer', text: answer, sources };
+  // The panel shows plain text, so drop bold/italic markers the model adds.
+  return { kind: 'answer', text: answer.replace(/\*\*|__/g, ''), sources };
 }
