@@ -68,10 +68,10 @@ The site has a chat panel where a visitor can ask questions about my work and ge
 
 I wrote a small eval, 12 questions across answerable, not-in-the-content, off-topic and jailbreak, and ran it in a real browser against the real model. The full results are in [docs/ask-eval.md](https://github.com/mrcbstmnte/portfolio/blob/master/docs/ask-eval.md).
 
-- The last run answered 2 of 3 answerable questions, showed 0 invented facts, and refused every off-topic and trick question correctly. My bar was 3 of 3, so it isn't met.
+- Across the three final runs it answered 7 of the 12 answerable questions, showed 1 invented fact, and refused every off-topic and trick question correctly. My bar was every answerable question, so it isn't met.
 - Across the runs the check blocked several invented details, such as an overstated part in a team project and a runaway list of database work the site never mentions. It also wrongly blocked some correct answers, some of which I fixed.
 - Earlier runs let a couple of invented roles through, which is why I tightened the prompt and added the role check.
-- The check is lexical, so it can't catch every mix-up. In one run the model listed a frontend framework among my backend tools. Every word was on the site, so it passed. The check looks at words, not meaning.
+- The check is lexical, so it can't catch every mix-up. The one invented fact in the final runs presented work I did as part of a team as if I had done it alone. No role word was involved and every word was on the site, so it passed. The check looks at words, not meaning.
 - The design chooses "unsure" over guessing. That costs some helpfulness, and for a page that speaks for me I think it's the right trade.
 
 ## Impact
