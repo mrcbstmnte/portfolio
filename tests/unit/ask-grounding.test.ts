@@ -687,5 +687,42 @@ describe('findUngroundedClaims', () => {
         expect(check(answer), answer).toContain(role);
       }
     });
+
+    it('a dash, colon or ", then" never lets the clause after it pass on its own', () => {
+      // Each appositive is said somewhere in the same company or project,
+      // but not as what Marc led or spearheaded.
+      const all = chunks.map((c) => `${c.title}\n${c.text}`);
+      for (const [answer, role] of [
+        [
+          'At Montani, Marc led migration of the payment gateway — the Valore multi-storefront, white-label e-commerce platform supporting unlimited branded storefronts from a single shared codebase.',
+          'led',
+        ],
+        [
+          "Marc led technical design for Direct Online Banking — the initial implementation of QR Ph payment processing, expanding the company's supported payment rails.",
+          'led',
+        ],
+        [
+          "Marc led front-end development — the company's online marketplace platform for sellers, technical decisions and development planning.",
+          'led',
+        ],
+        [
+          'Marc acted as Interim Technical Lead from 2022 — developed and maintained Direct Online Banking payment services powering transactions through Philippine banks.',
+          'Lead',
+        ],
+        [
+          'Marc led migration of the payment gateway: customizable storefront pages, transactional email templates, sign-up, checkout, and order confirmation flows.',
+          'led',
+        ],
+        [
+          "Marc led front-end development, then maintained and developed the company's online marketplace platform for sellers.",
+          'led',
+        ],
+      ]) {
+        expect(
+          findUngroundedClaims(answer, all, vocabulary, names),
+          answer,
+        ).toContain(role);
+      }
+    });
   });
 });

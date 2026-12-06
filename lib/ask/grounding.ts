@@ -464,15 +464,27 @@ function ungroundedRoles(
         const widePiece = pieceAt(wide, at);
         const wideWords = widePiece?.words ?? piece.words;
         // The other clauses of the wide piece ("…QR Ph payment processing
-        // and built and maintained payment services…").
-        const rest = widePiece
+        // and built and maintained payment services…"), only when every
+        // clause is joined by a bare "and". After a dash, colon or ", then"
+        // the words may still be what the role is about.
+        const inWide = widePiece
           ? pieces.filter(
               (p) =>
-                p !== piece &&
                 p.index >= widePiece.index &&
                 p.index < widePiece.index + widePiece.text.length,
             )
           : [];
+        const andJoined = inWide.every(
+          (p, i) =>
+            i === 0 ||
+            /^[\s,]*and\s*$/u.test(
+              text.slice(
+                inWide[i - 1].index + inWide[i - 1].text.length,
+                p.index,
+              ),
+            ),
+        );
+        const rest = andJoined ? inWide.filter((p) => p !== piece) : [];
         const si = answerSentences.findIndex(
           (p) => at >= p.index && at < p.index + p.text.length,
         );
