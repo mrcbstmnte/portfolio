@@ -15,6 +15,9 @@ export const COPY = {
   consent: `Runs a ~${MODEL_DOWNLOAD_LABEL} AI model on your device. Nothing you type leaves your browser. Downloaded once, then cached.`,
   fallback:
     "This assistant runs an AI model on your device's GPU, which your browser doesn't support. Try desktop Chrome or Edge, or see how it works →",
+  loadFailed:
+    "The model couldn't load. Check your connection and free storage, then try again.",
+  failed: 'Something went wrong. Please try again.',
 };
 
 export const SUGGESTED_QUESTIONS = [
