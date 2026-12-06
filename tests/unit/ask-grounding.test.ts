@@ -16,6 +16,15 @@ describe('findUngroundedClaims', () => {
     expect(findUngroundedClaims(answer, context, vocabulary)).toEqual([]);
   });
 
+  it('a name followed by its abbreviation in parentheses is two names', () => {
+    const answer =
+      'At PayMongo, Marc led Direct Online Banking (DOB) payment infrastructure.';
+    expect(findUngroundedClaims(answer, context, vocabulary)).not.toContain(
+      'Direct Online Banking DOB',
+    );
+    expect(findUngroundedClaims(answer, context, vocabulary)).toEqual([]);
+  });
+
   it('invented number is caught', () => {
     const answer =
       'At PayMongo, Marc was Interim Technical Lead, handling ~₱50 million a month.';

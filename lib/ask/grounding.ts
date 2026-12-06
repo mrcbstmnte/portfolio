@@ -102,6 +102,9 @@ function capitalisedRuns(answer: string): Claim[] {
     const raw = token[0];
     const lead = raw.match(/^[^\p{L}\p{N}]*/u)![0].length;
     const body = raw.slice(lead);
+    // Leading punctuation such as "(" starts a new name: "Direct Online
+    // Banking (DOB)" is two names, not one.
+    if (lead > 0) flush();
     // Capitalised words, plus mixed-case ones starting lowercase (iOS, gRPC).
     const word = body.match(/^(?:\p{Lu}|\p{Ll}+\p{Lu})[\p{L}\p{N}.&'-]*/u)?.[0];
     if (!word) {
