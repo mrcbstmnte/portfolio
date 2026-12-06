@@ -58,6 +58,7 @@ function fakeEngine(opts: {
   const engine: AskEngine = {
     isCached: async () => true,
     load: async () => {},
+    reset: () => {},
     embed: async (text) => {
       calls.embed.push(text);
       return opts.query ?? [1, 0];

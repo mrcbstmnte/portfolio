@@ -4,9 +4,15 @@ import { COPY } from '@/lib/ask/config';
 const ANSWER = 'Marc was Interim Technical Lead at PayMongo.';
 
 type FakeOptions = {
-  gpu?: boolean;
+  // 'no-f16': WebGPU without the shader-f16 feature the model needs.
+  gpu?: boolean | 'no-f16';
   failLoad?: boolean;
-  failStream?: boolean;
+  // The first load throws this WebLLM error instead.
+  failLoadWith?: string;
+  // The first answer throws, as when the GPU device is lost.
+  failStreamOnce?: boolean;
+  // The first answer never settles, as when a worker dies silently.
+  hangStreamOnce?: boolean;
   slow?: boolean;
   // Hold the finished stream until window.__releaseStream is set.
   hold?: boolean;
@@ -15,6 +21,8 @@ type FakeOptions = {
 type FakeWindow = Window & {
   __askEngine?: unknown;
   __fakeLoads?: number;
+  __fakeResets?: number;
+  __fakeStreams?: number;
   __fakeStreamDone?: boolean;
   __fakeStreamStreamed?: boolean;
   __releaseStream?: boolean;
@@ -26,14 +34,20 @@ type FakeWindow = Window & {
 async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
   await page.addInitScript((o: FakeOptions) => {
     const w = window as FakeWindow;
+    const features = new Set(o.gpu === 'no-f16' ? [] : ['shader-f16']);
     Object.defineProperty(navigator, 'gpu', {
-      value: o.gpu === false ? undefined : { requestAdapter: async () => ({}) },
+      value:
+        o.gpu === false
+          ? undefined
+          : { requestAdapter: async () => ({ features }) },
       configurable: true,
     });
     const sleep = (ms: number) =>
       new Promise((resolve) => setTimeout(resolve, ms));
     let vector: Promise<number[]> | null = null;
     w.__fakeLoads = 0;
+    w.__fakeResets = 0;
+    w.__fakeStreams = 0;
     w.__fakeStreamDone = false;
     w.__askEngine = {
       isCached: async () => false,
@@ -46,7 +60,14 @@ async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
         if (o.failLoad && w.__fakeLoads === 1) {
           throw new Error('Network error');
         }
+        if (o.failLoadWith && w.__fakeLoads === 1) {
+          // WebLLM's worker rejects with the error's toString().
+          throw new Error(o.failLoadWith);
+        }
         onProgress({ progress: 1, text: 'Finish loading' });
+      },
+      reset: () => {
+        w.__fakeResets = (w.__fakeResets ?? 0) + 1;
       },
       embed: () => {
         vector ??= fetch('/ask/index.json')
@@ -66,7 +87,13 @@ async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
           ),
         }),
       stream: async (_messages: unknown, onDelta: (d: string) => void) => {
-        if (o.failStream) throw new Error('Worker crashed');
+        w.__fakeStreams = (w.__fakeStreams ?? 0) + 1;
+        if (o.failStreamOnce && w.__fakeStreams === 1) {
+          throw new Error('Device lost');
+        }
+        if (o.hangStreamOnce && w.__fakeStreams === 1) {
+          await new Promise(() => {});
+        }
         const parts = ['Marc was Interim ', 'Technical Lead ', 'at PayMongo.'];
         for (const part of parts) {
           if (o.slow) await sleep(300);
@@ -131,7 +158,9 @@ test('loading / does not fetch the model libraries until the button is clicked',
   // Positive control: with WebGPU available, opening the panel loads them.
   await page.evaluate(() =>
     Object.defineProperty(navigator, 'gpu', {
-      value: { requestAdapter: async () => ({}) },
+      value: {
+        requestAdapter: async () => ({ features: new Set(['shader-f16']) }),
+      },
       configurable: true,
     }),
   );
@@ -149,6 +178,32 @@ test('shows the fallback without WebGPU', async ({ page }) => {
   ).toBeVisible();
   await expect(panel(page).locator('a[href="/cv"]')).toBeVisible();
   await expect(panel(page).locator('a[href="/#contact"]')).toBeVisible();
+});
+
+test('shows the fallback when WebGPU lacks shader-f16', async ({ page }) => {
+  await installFakeEngine(page, { gpu: 'no-f16' });
+  await page.goto('/');
+  await launcher(page).click();
+  await expect(panel(page).getByText(COPY.fallback)).toBeVisible();
+  await expect(
+    panel(page).getByRole('button', { name: '$ download model' }),
+  ).toHaveCount(0);
+});
+
+test('a WebLLM feature error during load shows the fallback, not retry', async ({
+  page,
+}) => {
+  await installFakeEngine(page, {
+    failLoadWith:
+      'ShaderF16SupportError: This model requires WebGPU extension shader-f16',
+  });
+  await page.goto('/');
+  await launcher(page).click();
+  await panel(page).getByRole('button', { name: '$ download model' }).click();
+  await expect(panel(page).getByText(COPY.fallback)).toBeVisible();
+  await expect(
+    panel(page).getByRole('button', { name: '$ retry' }),
+  ).toHaveCount(0);
 });
 
 test('consent → download → ready → answer with sources and note', async ({
@@ -199,15 +254,48 @@ test('load failure shows retry, and retry recovers', async ({ page }) => {
   await expect(panel(page).getByText(ANSWER)).toBeVisible();
 });
 
-test('a failed answer shows an error and re-enables the input', async ({
+test('a lost device mid-answer offers retry, and retry reloads the model', async ({
   page,
 }) => {
-  await installFakeEngine(page, { failStream: true });
+  await installFakeEngine(page, { failStreamOnce: true });
   await page.goto('/');
   await openReady(page);
   await ask(page, 'Has he led a team?');
   await expect(panel(page).getByText(COPY.failed)).toBeVisible();
+  const retry = panel(page).getByRole('button', { name: '$ retry' });
+  await expect(retry).toBeVisible();
+  await expect(retry).toBeFocused();
+  // The answer failed, not the download: no connection advice.
+  await expect(panel(page).getByText(COPY.loadFailed)).toHaveCount(0);
+  await expect(input(page)).toHaveCount(0);
+  expect(await page.evaluate(() => (window as FakeWindow).__fakeResets)).toBe(
+    1,
+  );
+
+  await retry.click();
   await expect(input(page)).toBeEnabled();
+  expect(await page.evaluate(() => (window as FakeWindow).__fakeLoads)).toBe(2);
+  await ask(page, 'Has he led a team?');
+  await expect(panel(page).getByText(ANSWER)).toBeVisible();
+  // The failed question stays in the conversation.
+  await expect(panel(page).getByText(COPY.failed)).toBeVisible();
+});
+
+test('an answer that hangs times out to retry', async ({ page }) => {
+  await page.clock.install();
+  await installFakeEngine(page, { hangStreamOnce: true });
+  await page.goto('/');
+  await openReady(page);
+  await ask(page, 'Has he led a team?');
+  await expect(panel(page).getByText('$ thinking')).toBeVisible();
+  await page.clock.fastForward(61_000);
+  const retry = panel(page).getByRole('button', { name: '$ retry' });
+  await expect(retry).toBeVisible();
+  await expect(panel(page).getByText(COPY.failed)).toBeVisible();
+  await retry.click();
+  await expect(input(page)).toBeEnabled();
+  await ask(page, 'Has he led a team?');
+  await expect(panel(page).getByText(ANSWER)).toBeVisible();
 });
 
 test('input is disabled while an answer is generated', async ({ page }) => {

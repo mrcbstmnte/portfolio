@@ -152,6 +152,11 @@ export function createWebEngine(): AskEngine {
       return loading;
     },
 
+    reset() {
+      loading = null;
+      teardown();
+    },
+
     embed(text) {
       const worker = embedWorker;
       if (!worker || !engine) {

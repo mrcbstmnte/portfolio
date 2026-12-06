@@ -3,6 +3,9 @@ import type { ChatMessage, LoadProgress } from './types';
 export interface AskEngine {
   isCached(): Promise<boolean>;
   load(onProgress: (p: LoadProgress) => void): Promise<void>;
+  // Stops the workers and forgets the load, so the next load() starts over
+  // (from the browser cache once the model has been downloaded).
+  reset(): void;
   embed(text: string): Promise<number[]>;
   complete(messages: ChatMessage[], jsonSchema: string): Promise<string>;
   // truncated: the reply hit the token cap and stopped mid-answer.

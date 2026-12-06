@@ -62,7 +62,8 @@ export default function AskPanel({
   open: boolean;
   onClose: () => void;
 }) {
-  const { status, progress, messages, busy, start, retry, ask } = useAsk();
+  const { status, failure, progress, messages, busy, start, retry, ask } =
+    useAsk();
   const [draft, setDraft] = useState('');
   const closeRef = useRef<HTMLButtonElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
@@ -152,6 +153,28 @@ export default function AskPanel({
         ref={scrollRef}
         className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3"
       >
+        {/* The conversation stays visible while a broken model is retried. */}
+        {(status === 'ready' || messages.length > 0) && (
+          <>
+            <ol aria-live="polite" className="space-y-4">
+              {finished.map((message, i) => (
+                <Finished key={i} message={message} />
+              ))}
+            </ol>
+            {pending && (
+              <div className="space-y-1">
+                <Question text={pending.question} />
+                <p className="text-muted">
+                  $ thinking
+                  <span className="cursor-blink" aria-hidden="true">
+                    ▍
+                  </span>
+                </p>
+              </div>
+            )}
+          </>
+        )}
+
         {status === 'checking' && <p className="text-muted">checking…</p>}
 
         {status === 'unsupported' && (
@@ -202,7 +225,8 @@ export default function AskPanel({
 
         {status === 'error' && (
           <div className="space-y-3">
-            <p>{COPY.loadFailed}</p>
+            {/* After a failed answer, that answer already says what happened. */}
+            {failure === 'load' && <p>{COPY.loadFailed}</p>}
             <button
               ref={primaryRef}
               type="button"
@@ -212,27 +236,6 @@ export default function AskPanel({
               $ retry
             </button>
           </div>
-        )}
-
-        {status === 'ready' && (
-          <>
-            <ol aria-live="polite" className="space-y-4">
-              {finished.map((message, i) => (
-                <Finished key={i} message={message} />
-              ))}
-            </ol>
-            {pending && (
-              <div className="space-y-1">
-                <Question text={pending.question} />
-                <p className="text-muted">
-                  $ thinking
-                  <span className="cursor-blink" aria-hidden="true">
-                    ▍
-                  </span>
-                </p>
-              </div>
-            )}
-          </>
         )}
       </div>
 
