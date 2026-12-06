@@ -206,11 +206,19 @@ function numbersIn(text: string): string[] {
 // Qualifiers that make a number say more or less than the bare number. "~",
 // "about", "around"… are approximate and support none of them.
 const QUALIFIER_CLASSES = [
-  ['over', 'more than', 'exceeding'],
+  [
+    'over',
+    'more than',
+    'exceeding',
+    'in excess of',
+    'upwards of',
+    'above',
+    'beyond',
+  ],
   ['at least'],
   ['nearly', 'almost'],
   ['under', 'less than'],
-  ['up to'],
+  ['up to', 'at most'],
 ];
 const QUALIFIER = new RegExp(
   `(?<![\\p{L}])(${QUALIFIER_CLASSES.flat().join('|').replace(/ /g, '\\s+')})(?![\\p{L}])`,
@@ -218,17 +226,41 @@ const QUALIFIER = new RegExp(
 );
 
 // The qualifier within the 3 words before a number, if any: "over ₱10".
+// "up to" or "under" right before a year ("from 2022 up to 2023") is a date
+// range, not a qualifier.
 function qualifierBefore(
   text: string,
   index: number,
+  number: string,
 ): { index: number; qualifier: string } | undefined {
   const before = text.slice(0, index).replace(/\S*$/u, '');
   const window = before.match(/(?:\S+\s+){0,3}$/u)![0];
   const start = before.length - window.length;
-  const last = [...window.matchAll(QUALIFIER)].at(-1);
+  const year = /^(?:19|20)\d{2}$/u.test(number);
+  const last = [...window.matchAll(QUALIFIER)]
+    .filter(
+      (m) =>
+        !(
+          year &&
+          /^(?:up\s+to|under)$/iu.test(m[1]) &&
+          /^\s*$/u.test(window.slice(m.index + m[0].length))
+        ),
+    )
+    .at(-1);
   return last
     ? { index: start + last.index, qualifier: normalise(last[1]) }
     : undefined;
+}
+
+// "N+", "N or more", "N and over" right after a number ("₱10 million or
+// more"): the same as "over N". Returns the end of the qualifier.
+function qualifierAfter(text: string, end: number): number | undefined {
+  const m = text
+    .slice(end)
+    .match(
+      /^(?:\+|(?:\s+\p{L}+)?\s+(?:or\s+(?:more|over|above)|and\s+(?:over|above|up)(?!\s+(?:the|a|an|his|its|their)(?![\p{L}])))(?![\p{L}]))/iu,
+    );
+  return m ? end + m[0].length : undefined;
 }
 
 function qualifierClass(qualifier: string): number {
@@ -244,7 +276,7 @@ function contextQualifies(ctx: string, number: string, cls: number): boolean {
   );
   for (const m of ctx.matchAll(re)) {
     if (m[1] && cls <= 1) return true;
-    const q = qualifierBefore(ctx, m.index);
+    const q = qualifierBefore(ctx, m.index, number);
     if (q && qualifierClass(q.qualifier) === cls) return true;
   }
   return false;
@@ -444,10 +476,6 @@ function pieceAt(pieces: Piece[], index: number): Piece | undefined {
   );
 }
 
-function missing(words: string[], sentence: string): number {
-  return words.filter((w) => !containsTerm(sentence, w)).length;
-}
-
 function halfOf(words: string[], sentence: string): boolean {
   const matched = words.filter((w) => containsTerm(sentence, w)).length;
   return matched * 2 >= words.length;
@@ -480,8 +508,8 @@ function entitiesIn(sentence: string, vocabulary: string[]): string[] {
 // context sentence (for a title noun, a title or "Role:" line):
 // - has a form of the same role family;
 // - has at least half of the piece's content words, and of the wider piece's
-//   (cut with fewer breaks) unless each other clause of the wider piece is
-//   itself said by a sentence of the same project or company;
+//   (cut with fewer breaks), so a role clause joined to others by "and" only
+//   grounds when one sentence says them all;
 // - has the role's object, the first content word after the role word and
 //   before a comma and a verb ("led RESIST" needs "resist");
 // - comes from a chunk that names every entity in the answer sentence
@@ -497,12 +525,10 @@ function ungroundedRoles(
   const text = answer.replace(/\bhead\s+of\b/giu, (m) => m.replace(/\s/g, ' '));
   const sentences = contextSentences(sections);
   const chunkTexts = groupTexts(sections);
-  const groups = sections.map(groupOf);
   const wide = splitPieces(text, WIDE_BREAK);
   const answerSentences = splitPieces(text, SENTENCE_BREAK);
-  const pieces = splitPieces(text, ANSWER_BREAK);
   const found: Claim[] = [];
-  for (const piece of pieces) {
+  for (const piece of splitPieces(text, ANSWER_BREAK)) {
     const covered: [number, number][] = [];
     for (const [word, family] of ROLE_WORDS) {
       for (const m of piece.text.matchAll(roleRegExp(word))) {
@@ -512,30 +538,7 @@ function ungroundedRoles(
         if (covered.some(([s, e]) => start < e && end > s)) continue;
         covered.push([start, end]);
         const at = piece.index + start;
-        const widePiece = pieceAt(wide, at);
-        const wideWords = widePiece?.words ?? piece.words;
-        // The other clauses of the wide piece ("…QR Ph payment processing
-        // and built and maintained payment services…"), only when every
-        // clause is joined by a bare "and". After a dash, colon or ", then"
-        // the words may still be what the role is about.
-        const inWide = widePiece
-          ? pieces.filter(
-              (p) =>
-                p.index >= widePiece.index &&
-                p.index < widePiece.index + widePiece.text.length,
-            )
-          : [];
-        const andJoined = inWide.every(
-          (p, i) =>
-            i === 0 ||
-            /^[\s,]*and\s*$/u.test(
-              text.slice(
-                inWide[i - 1].index + inWide[i - 1].text.length,
-                p.index,
-              ),
-            ),
-        );
-        const rest = andJoined ? inWide.filter((p) => p !== piece) : [];
+        const wideWords = pieceAt(wide, at)?.words ?? piece.words;
         const si = answerSentences.findIndex(
           (p) => at >= p.index && at < p.index + p.text.length,
         );
@@ -568,26 +571,7 @@ function ungroundedRoles(
               ) &&
               (!object || containsTerm(sentence.text, object)) &&
               halfOf(piece.words, sentence.text) &&
-              (halfOf(wideWords, sentence.text) ||
-                // Or the role clause misses at most one of its words here,
-                // and each other clause is said by a sentence of the same
-                // project or company that misses at most one of its words,
-                // contains its first content word, usually its verb
-                // ("built", not "architected"), and every name in it.
-                (rest.length > 0 &&
-                  missing(piece.words, sentence.text) <= 1 &&
-                  rest.every((p) =>
-                    sentences.some(
-                      (s) =>
-                        groups[s.chunk] === groups[sentence.chunk] &&
-                        missing(p.words, s.text) <= 1 &&
-                        (p.words.length === 0 ||
-                          containsTerm(s.text, p.words[0])) &&
-                        capitalisedRuns(p.text).every((run) =>
-                          containsTerm(s.text, normalise(run.text)),
-                        ),
-                    ),
-                  ))) &&
+              halfOf(wideWords, sentence.text) &&
               entities.every((entity) =>
                 containsTerm(chunkTexts[sentence.chunk], entity),
               ),
@@ -622,11 +606,23 @@ export function findUngroundedClaims(
       continue;
     }
     // "over ₱10 million" needs "over" (or "more than"…) in the context too.
-    const q = qualifierBefore(plain, m.index);
+    const end = m.index + m[0].length;
+    const q = qualifierBefore(plain, m.index, m[0]);
     if (q && !contextQualifies(ctxPlain, m[0], qualifierClass(q.qualifier))) {
       found.push({
         index: q.index,
-        text: plain.slice(q.index, m.index + m[0].length).replace(/\s+/g, ' '),
+        text: plain.slice(q.index, end).replace(/\s+/g, ' '),
+      });
+      continue;
+    }
+    // "₱10+ million", "₱10 million or more": "over ₱10".
+    const after = qualifierAfter(plain, end);
+    if (after !== undefined && !contextQualifies(ctxPlain, m[0], 0)) {
+      const start =
+        m.index - plain.slice(0, m.index).match(/\p{Sc}*$/u)![0].length;
+      found.push({
+        index: start,
+        text: plain.slice(start, after).replace(/\s+/g, ' '),
       });
     }
   }

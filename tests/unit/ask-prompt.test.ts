@@ -38,6 +38,13 @@ describe('buildAnswerMessages', () => {
     expect(system.content).toContain('salary');
     expect(system.content).toContain('at most 4 sentences');
     expect(system.content).toContain('No headings');
+    expect(system.content).toContain('Write one fact per sentence.');
+    expect(system.content).toContain('exact verb the context uses');
+    expect(system.content).toContain("write 'spearheaded', not 'led'");
+    expect(system.content).toContain(
+      "Copy numbers exactly as written, including '~' or '+'",
+    );
+    expect(system.content).toContain("never 'over ₱10 million'");
     expect(system.content).toContain('### Payments work\nBuilt checkout.');
     expect(system.content).toContain('### Travel tech\nBooking flows.');
   });

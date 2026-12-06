@@ -616,14 +616,24 @@ describe('findUngroundedClaims', () => {
     const run3 =
       'Marc worked as a Senior Software Engineer and Interim Technical Lead at PayMongo Philippines Inc. from 2023, leading technical design and architecture decisions for Direct Online Banking (DOB) payment infrastructure supporting over ₱10 million in monthly volume. He spearheaded the initial implementation of QR Ph payment processing and built and maintained payment services processing online banking transactions through major Philippine banks like BPI and UnionBank. Additionally, he built and maintained payment services powering transactions through Philippine banks, mentored junior engineers, and set testing standards that raised code quality and maintainability across the team.';
 
-    it('the run 3 answer flags only "over ₱10", where the site says ~₱10', () => {
-      expect(check(run3)).toEqual(['over ₱10']);
-      expect(check(run3.replace('over ₱10', '~₱10'))).toEqual([]);
+    // The wide rule is strict: "spearheaded X and built Y" must be said by
+    // one sentence. The answer prompt asks for one fact per sentence instead.
+    it('the run 3 answer flags "over ₱10" and the "and"-joined "spearheaded"', () => {
+      expect(check(run3)).toEqual(['over ₱10', 'spearheaded']);
+      expect(check(run3.replace('over ₱10', '~₱10'))).toEqual(['spearheaded']);
     });
 
-    it('runs 1 and 2 flag only "led" where the site says spearheaded or ran', () => {
+    it('runs 1 and 2 flag "led" where the site says spearheaded or ran', () => {
       expect(check(run1)).toEqual(['led']);
-      expect(check(run2)).toEqual(['over ₱10', 'led']);
+      expect(check(run2)).toEqual(['over ₱10', 'spearheaded', 'led']);
+    });
+
+    it('run 3 written one fact per sentence, numbers as the site writes them, passes', () => {
+      expect(
+        check(
+          'Marc worked as a Senior Software Engineer and Interim Technical Lead at PayMongo Philippines Inc. from 2023, leading technical design and architecture decisions for Direct Online Banking (DOB) payment infrastructure supporting ~₱10 million in monthly volume. He spearheaded the initial implementation of QR Ph payment processing. He built and maintained payment services processing online banking transactions through major Philippine banks like BPI and UnionBank. He mentored junior engineers and set testing standards that raised code quality and maintainability across the team.',
+        ),
+      ).toEqual([]);
     });
 
     it('a sentence adverb is not a name', () => {
@@ -657,10 +667,16 @@ describe('findUngroundedClaims', () => {
       }
     });
 
-    it('a clause split off the role passes the wide rule if the same company has it', () => {
+    it('a role joined to another fact by "and" is flagged; one claim per sentence passes', () => {
+      // No single sentence says both, so the model must split them.
       expect(
         check(
           'He spearheaded the initial implementation of QR Ph payment processing and built and maintained payment services processing online banking transactions through major Philippine banks like BPI and UnionBank.',
+        ),
+      ).toEqual(['spearheaded']);
+      expect(
+        check(
+          'He spearheaded the initial implementation of QR Ph payment processing. He built and maintained payment services processing online banking transactions through major Philippine banks like BPI and UnionBank.',
         ),
       ).toEqual([]);
     });
@@ -827,6 +843,39 @@ describe('findUngroundedClaims', () => {
           'Direct Online Banking supported under ₱10 million in monthly payment volume.',
           'under ₱10',
         ],
+        [
+          'Direct Online Banking supported at most ₱10 million in monthly payment volume.',
+          'at most ₱10',
+        ],
+        [
+          'Direct Online Banking supported in excess of ₱10 million in monthly payment volume.',
+          'in excess of ₱10',
+        ],
+        [
+          'Direct Online Banking supported upwards of ₱10 million in monthly payment volume.',
+          'upwards of ₱10',
+        ],
+        [
+          'Direct Online Banking supported above ₱10 million in monthly payment volume.',
+          'above ₱10',
+        ],
+        [
+          'Direct Online Banking supported beyond ₱10 million in monthly payment volume.',
+          'beyond ₱10',
+        ],
+        // "N+", "N or more" and "N and over" say "over N".
+        [
+          'Direct Online Banking supported ₱10+ million in monthly payment volume.',
+          '₱10+',
+        ],
+        [
+          'Direct Online Banking supported ₱10 million or more in monthly payment volume.',
+          '₱10 million or more',
+        ],
+        [
+          'Direct Online Banking supported ₱10 million and over in monthly payment volume.',
+          '₱10 million and over',
+        ],
       ]) {
         expect(check(answer), answer).toEqual([claim]);
       }
@@ -841,6 +890,11 @@ describe('findUngroundedClaims', () => {
         // The profile says "9+ years".
         'Marc has over 9 years of experience.',
         'Marc has more than 9 years of experience.',
+        'Marc has 9+ years of experience.',
+        'Marc has 9 or more years of experience.',
+        // "up to" or "under" right before a year is a date range.
+        'Marc worked at PayMongo from 2022 up to 2023.',
+        'Marc worked at PayMongo up to 2023.',
       ]) {
         expect(check(answer), answer).toEqual([]);
       }
