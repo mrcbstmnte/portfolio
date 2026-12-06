@@ -62,14 +62,10 @@ describe('findUngroundedClaims', () => {
   });
 
   it('sentence starters are ignored', () => {
-    // No role word here: 'Yes. He also led QR Ph.' is now a role claim with
-    // no content words, which fails closed (see the role-check tests).
+    // No role word here: 'Yes. He also led QR Ph.' (or "spearheaded") is a
+    // role claim with no content words, which fails closed.
     expect(
-      findUngroundedClaims(
-        'Yes. He also spearheaded QR Ph.',
-        context,
-        vocabulary,
-      ),
+      findUngroundedClaims('Yes. He also built QR Ph.', context, vocabulary),
     ).toEqual([]);
   });
 
@@ -350,6 +346,117 @@ describe('findUngroundedClaims', () => {
           [],
         ),
       ).toEqual([]);
+    });
+  });
+
+  describe('role-check bypasses (review round 2)', () => {
+    const all = chunks.map((c) => `${c.title}\n${c.text}`);
+    const checkAll = (answer: string) =>
+      findUngroundedClaims(answer, all, vocabulary);
+    const checkMixed = (answer: string) =>
+      findUngroundedClaims(answer, mixed, vocabulary);
+
+    it('faithful PayMongo roles stay grounded against every chunk', () => {
+      expect(checkAll('Marc was Interim Technical Lead at PayMongo.')).toEqual(
+        [],
+      );
+      expect(
+        checkAll(
+          'At PayMongo, Marc led Direct Online Banking (DOB) payment infrastructure.',
+        ),
+      ).toEqual([]);
+    });
+
+    it('a title someone else holds in the context grounds nothing', () => {
+      expect(
+        checkAll('Marc was the CTO of the Knowledgebase service.'),
+      ).toContain('CTO');
+      expect(
+        checkAll(
+          'Marc was the CTO at tawk.to, building a Knowledgebase service.',
+        ),
+      ).toContain('CTO');
+      expect(
+        checkAll(
+          'At tawk.to, Marc was the CTO, building the Knowledgebase service and Contacts CRM.',
+        ),
+      ).toContain('CTO');
+      expect(
+        checkAll(
+          'Marc was a manager who designed and shipped payment features.',
+        ),
+      ).toContain('manager');
+      expect(
+        checkAll(
+          'Marc was a hiring manager who reviewed recruiters résumé downloads.',
+        ),
+      ).toContain('manager');
+    });
+
+    it('bare found, own and head in the context ground nothing', () => {
+      expect(
+        checkAll(
+          'Marc founded the portfolio, with a terminal-flavoured look and a 404 page.',
+        ),
+      ).toContain('founded');
+      expect(
+        checkAll(
+          'Marc owns the platform tawk.to customers use to support visitors.',
+        ),
+      ).toContain('owns');
+    });
+
+    it('more clause joiners split a role off, and its object must match', () => {
+      for (const answer of [
+        'Marc led RESIST and served as Interim Technical Lead at PayMongo for Direct Online Banking.',
+        'Marc led RESIST, as well as being Interim Technical Lead at PayMongo for Direct Online Banking.',
+        'Marc led RESIST — he was Interim Technical Lead at PayMongo for Direct Online Banking.',
+        'Marc led RESIST: Interim Technical Lead at PayMongo for Direct Online Banking.',
+        'Marc led RESIST, then was Interim Technical Lead at PayMongo for Direct Online Banking.',
+      ]) {
+        expect(checkMixed(answer), answer).toContain('led');
+      }
+    });
+
+    it('the object of a role must be in the supporting sentence', () => {
+      // "leading" and half of these words share a PayMongo sentence, but
+      // "resist" (what he supposedly led) is not in it.
+      expect(
+        checkMixed(
+          'Marc led RESIST technical design and architecture decisions for Direct Online Banking.',
+        ),
+      ).toContain('led');
+    });
+
+    it('checks the new verb forms and title nouns', () => {
+      expect(
+        checkAll(
+          'Marc spearheaded the initial implementation of QR Ph payment processing.',
+        ),
+      ).toEqual([]);
+      expect(checkAll('Marc ran code reviews at PayMongo.')).toEqual([]);
+      expect(checkMixed('Marc spearheaded RESIST.')).toEqual(['spearheaded']);
+      expect(checkMixed('Marc ran RESIST.')).toEqual(['ran']);
+      expect(checkMixed('Marc was in charge of RESIST.')).toEqual([
+        'in charge of',
+      ]);
+      expect(checkMixed('Marc headed up RESIST.')).toEqual(['headed up']);
+      expect(checkMixed('Marc was the president of RESIST.')).toEqual([
+        'president',
+      ]);
+      expect(checkMixed('Marc was the principal of RESIST.')).toEqual([
+        'principal',
+      ]);
+      expect(checkMixed('Marc was chief of RESIST.')).toEqual(['chief']);
+      expect(checkMixed('Marc was the vp of RESIST.')).toEqual(['vp']);
+      // No content word ties the role to a sentence ("QR Ph" is too short).
+      expect(
+        findUngroundedClaims(
+          'Yes. He also spearheaded QR Ph.',
+          paymongo,
+          vocabulary,
+        ),
+      ).toEqual(['spearheaded']);
     });
   });
 });
