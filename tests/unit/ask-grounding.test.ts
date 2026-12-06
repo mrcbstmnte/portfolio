@@ -61,4 +61,63 @@ describe('findUngroundedClaims', () => {
     );
     expect(result).toEqual(['77', 'Google']);
   });
+
+  describe('name matching', () => {
+    const none: string[] = [];
+
+    it('does not accept names that are fragments of context words', () => {
+      expect(findUngroundedClaims('He used Go.', context, vocabulary)).toEqual([
+        'Go',
+      ]);
+      expect(
+        findUngroundedClaims(
+          'He wrote Java backends.',
+          'uses JavaScript',
+          none,
+        ),
+      ).toEqual(['Java']);
+      expect(
+        findUngroundedClaims('He studied at MIT.', 'a commit log', none),
+      ).toEqual(['MIT']);
+      expect(
+        findUngroundedClaims('He worked at Union.', 'at UnionBank', none),
+      ).toEqual(['Union']);
+    });
+
+    it('checks whole non-ASCII and apostrophe names', () => {
+      expect(
+        findUngroundedClaims('He worked in Zürich.', 'Z and rich', none),
+      ).toEqual(['Zürich']);
+      expect(
+        findUngroundedClaims('He moved to São Paulo.', 'Paulo', none),
+      ).toEqual(['São Paulo']);
+      expect(
+        findUngroundedClaims("He wrote for O'Reilly.", 'O is here', none),
+      ).toEqual(["O'Reilly"]);
+      expect(
+        findUngroundedClaims('He worked in Zürich.', 'based in Zürich', none),
+      ).toEqual([]);
+    });
+
+    it('checks each side of a slash', () => {
+      expect(
+        findUngroundedClaims('He used AWS/GCP.', 'He used AWS', none),
+      ).toEqual(['GCP']);
+    });
+
+    it('checks mixed-case names starting lowercase', () => {
+      expect(
+        findUngroundedClaims('He built iOS apps.', 'He built apps', none),
+      ).toEqual(['iOS']);
+      expect(
+        findUngroundedClaims('He built iOS apps.', 'Built iOS apps', none),
+      ).toEqual([]);
+    });
+
+    it('ignores possessive suffixes on grounded names', () => {
+      expect(
+        findUngroundedClaims("PayMongo's QR Ph.", 'PayMongo QR Ph', none),
+      ).toEqual([]);
+    });
+  });
 });

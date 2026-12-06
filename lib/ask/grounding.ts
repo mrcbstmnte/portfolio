@@ -53,12 +53,20 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// Unicode-aware word boundaries (\b and \w are ASCII-only).
+function termRegExp(term: string, flags: string): RegExp {
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])${escapeRegExp(term)}(?![\\p{L}\\p{N}_])`,
+    flags,
+  );
+}
+
 function numbersIn(text: string): string[] {
   return text.replace(/(\d),(?=\d)/g, '$1').match(/\d+(?:\.\d+)?/g) ?? [];
 }
 
 function containsTerm(haystack: string, term: string): boolean {
-  return new RegExp(`(?<!\\w)${escapeRegExp(term)}(?!\\w)`, 'i').test(haystack);
+  return termRegExp(term, 'iu').test(haystack);
 }
 
 interface Claim {
@@ -86,17 +94,23 @@ function capitalisedRuns(answer: string): Claim[] {
     words = [];
   };
 
-  for (const token of answer.matchAll(/\S+/g)) {
+  let prevEnd = 0;
+  for (const token of answer.matchAll(/[^\s/]+/g)) {
+    // A '/' between pieces (AWS/GCP) separates names.
+    if (answer.slice(prevEnd, token.index).includes('/')) flush();
+    prevEnd = token.index + token[0].length;
     const raw = token[0];
-    const lead = raw.match(/^[^A-Za-z0-9]*/)![0].length;
+    const lead = raw.match(/^[^\p{L}\p{N}]*/u)![0].length;
     const body = raw.slice(lead);
-    const word = body.match(/^[A-Z][\w.&-]*/)?.[0];
+    // Capitalised words, plus mixed-case ones starting lowercase (iOS, gRPC).
+    const word = body.match(/^(?:\p{Lu}|\p{Ll}+\p{Lu})[\p{L}\p{N}.&'-]*/u)?.[0];
     if (!word) {
       flush();
       continue;
     }
-    // Trailing sentence punctuation is not part of the name and ends the run.
-    const clean = word.replace(/[.&-]+$/, '');
+    // Possessives and trailing punctuation are not part of the name; the
+    // punctuation ends the run.
+    const clean = word.replace(/['’]s$/i, '').replace(/[.&'-]+$/, '');
     if (!words.length) start = token.index + lead;
     words.push(clean);
     if (clean !== body) flush();
@@ -123,14 +137,14 @@ export function findUngroundedClaims(
 
   for (const term of vocabulary) {
     if (!term.trim()) continue;
-    const re = new RegExp(`(?<!\\w)${escapeRegExp(term)}(?!\\w)`, 'gi');
+    const re = termRegExp(term, 'giu');
     for (const m of text.matchAll(re)) {
       if (!containsTerm(ctx, term)) found.push({ index: m.index, text: m[0] });
     }
   }
 
   for (const run of capitalisedRuns(text)) {
-    if (!ctx.includes(normalise(run.text))) found.push(run);
+    if (!containsTerm(ctx, normalise(run.text))) found.push(run);
   }
 
   found.sort((a, b) => a.index - b.index);
