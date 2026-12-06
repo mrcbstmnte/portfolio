@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
+    "@mlc-ai/web-llm": "^0.2.89",
     "@vercel/analytics": "^2.0.1",
     "gray-matter": "^4.0.3",
     "next": "16.4.5",
@@ -31,6 +32,7 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@webgpu/types": "^0.1.74",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "prettier": "^3.9.10",
