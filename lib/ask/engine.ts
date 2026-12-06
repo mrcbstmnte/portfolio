@@ -7,7 +7,12 @@ export interface AskEngine {
   // (from the browser cache once the model has been downloaded).
   reset(): void;
   embed(text: string): Promise<number[]>;
-  complete(messages: ChatMessage[], jsonSchema: string): Promise<string>;
+  // onToken only signals progress (for the watchdog); it carries no text.
+  complete(
+    messages: ChatMessage[],
+    jsonSchema: string,
+    onToken?: () => void,
+  ): Promise<string>;
   // truncated: the reply hit the token cap and stopped mid-answer.
   stream(
     messages: ChatMessage[],

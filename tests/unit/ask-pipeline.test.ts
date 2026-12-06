@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { COPY, MAX_QUESTION_CHARS } from '@/lib/ask/config';
 import type { AskEngine } from '@/lib/ask/engine';
 import { askQuestion } from '@/lib/ask/pipeline';
@@ -198,6 +198,23 @@ describe('askQuestion answer checks', () => {
         { title: 'Travel Booking', url: '/work/travel' },
       ],
     });
+  });
+
+  it('reports progress after the embedding and on every answer token', async () => {
+    const { engine } = fakeEngine({ answer: 'Marc built it.' });
+    const onDelta = vi.fn();
+    let progress = 0;
+    await askQuestion({
+      engine,
+      index,
+      question: 'What payment systems has he built?',
+      history: [],
+      onDelta,
+      onProgress: () => progress++,
+    });
+    // 1 for the embedding, 3 for the answer's three tokens.
+    expect(progress).toBe(4);
+    expect(onDelta).toHaveBeenCalledTimes(3);
   });
 
   it('an empty answer is unsure, with sources', async () => {

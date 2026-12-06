@@ -169,15 +169,27 @@ export function createWebEngine(): AskEngine {
       });
     },
 
-    async complete(messages: ChatMessage[], jsonSchema: string) {
-      const reply = await requireEngine().chat.completions.create({
+    async complete(
+      messages: ChatMessage[],
+      jsonSchema: string,
+      onToken?: () => void,
+    ) {
+      // Streamed only so each token can signal progress; the reply is used
+      // whole, as before.
+      const chunks = await requireEngine().chat.completions.create({
         messages,
+        stream: true,
         response_format: { type: 'json_object', schema: jsonSchema },
         temperature: 0,
         max_tokens: MAX_TOPIC_TOKENS,
         extra_body: { enable_thinking: false },
       });
-      return withoutThinking(reply.choices[0]?.message.content ?? '');
+      let raw = '';
+      for await (const chunk of chunks) {
+        raw += chunk.choices[0]?.delta.content ?? '';
+        onToken?.();
+      }
+      return withoutThinking(raw);
     },
 
     async stream(messages: ChatMessage[], onDelta: (delta: string) => void) {

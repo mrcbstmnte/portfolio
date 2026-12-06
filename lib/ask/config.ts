@@ -9,9 +9,12 @@ export const OFF_TOPIC_FLOOR = 0.15;
 // Token caps: a capped answer is shown as unsure, never cut off mid-claim.
 export const MAX_ANSWER_TOKENS = 256;
 export const MAX_TOPIC_TOKENS = 32;
-// A question that takes longer than this is treated as a lost GPU or a dead
-// worker: the model is reloaded on retry.
-export const ASK_TIMEOUT_MS = 60_000;
+// Watchdog for a question. Silence this long (no embedding finished, no
+// token generated) means a lost GPU or a dead worker; past the total cap the
+// question fails even if tokens trickle in. Either way retry reloads the model.
+// Real answers take 17-38 s on an Apple GPU, the first one longer.
+export const ASK_IDLE_MS = 45_000;
+export const ASK_TOTAL_MS = 180_000;
 
 export const COPY = {
   refusal: "I can only answer questions about Marc's work and experience.",

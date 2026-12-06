@@ -13,6 +13,8 @@ type FakeOptions = {
   failStreamOnce?: boolean;
   // The first answer never settles, as when a worker dies silently.
   hangStreamOnce?: boolean;
+  // Wait this long before each of the answer's tokens.
+  tokenGapMs?: number;
   slow?: boolean;
   // Hold the finished stream until window.__releaseStream is set.
   hold?: boolean;
@@ -23,6 +25,7 @@ type FakeWindow = Window & {
   __fakeLoads?: number;
   __fakeResets?: number;
   __fakeStreams?: number;
+  __fakeTokens?: number;
   __fakeStreamDone?: boolean;
   __fakeStreamStreamed?: boolean;
   __releaseStream?: boolean;
@@ -48,6 +51,7 @@ async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
     w.__fakeLoads = 0;
     w.__fakeResets = 0;
     w.__fakeStreams = 0;
+    w.__fakeTokens = 0;
     w.__fakeStreamDone = false;
     w.__askEngine = {
       isCached: async () => false,
@@ -97,6 +101,8 @@ async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
         const parts = ['Marc was Interim ', 'Technical Lead ', 'at PayMongo.'];
         for (const part of parts) {
           if (o.slow) await sleep(300);
+          if (o.tokenGapMs) await sleep(o.tokenGapMs);
+          w.__fakeTokens = (w.__fakeTokens ?? 0) + 1;
           onDelta(part);
         }
         w.__fakeStreamStreamed = true;
@@ -288,7 +294,8 @@ test('an answer that hangs times out to retry', async ({ page }) => {
   await openReady(page);
   await ask(page, 'Has he led a team?');
   await expect(panel(page).getByText('$ thinking')).toBeVisible();
-  await page.clock.fastForward(61_000);
+  // 45 s of silence is the limit.
+  await page.clock.fastForward(46_000);
   const retry = panel(page).getByRole('button', { name: '$ retry' });
   await expect(retry).toBeVisible();
   await expect(panel(page).getByText(COPY.failed)).toBeVisible();
@@ -417,4 +424,32 @@ test('Esc closes and returns focus to the launcher', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeHidden();
   await expect(launcher(page)).toBeFocused();
+});
+
+test('a slow answer that keeps producing tokens is not cut off', async ({
+  page,
+}) => {
+  await page.clock.install();
+  // 3 tokens, 25 s apart: 75 s in total, never 45 s of silence.
+  await installFakeEngine(page, { tokenGapMs: 25_000 });
+  await page.goto('/');
+  await openReady(page);
+  await ask(page, 'Has he led a team?');
+  // The answer stream has started and is waiting on its first token.
+  await expect
+    .poll(() => page.evaluate(() => (window as FakeWindow).__fakeStreams))
+    .toBe(1);
+  for (let i = 1; i <= 3; i++) {
+    // Tokens so far are never shown before the answer is checked.
+    await expect(panel(page)).not.toContainText('Marc was Interim');
+    await page.clock.fastForward(25_000);
+    await expect
+      .poll(() => page.evaluate(() => (window as FakeWindow).__fakeTokens))
+      .toBe(i);
+  }
+  await expect(panel(page).getByText(ANSWER)).toBeVisible();
+  await expect(panel(page).getByText(COPY.failed)).toHaveCount(0);
+  await expect(
+    panel(page).getByRole('button', { name: '$ retry' }),
+  ).toHaveCount(0);
 });

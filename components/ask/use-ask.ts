@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ASK_TIMEOUT_MS, COPY } from '@/lib/ask/config';
+import { ASK_IDLE_MS, ASK_TOTAL_MS, COPY } from '@/lib/ask/config';
 import { getEngine, type AskEngine } from '@/lib/ask/engine';
 import { askQuestion } from '@/lib/ask/pipeline';
 import type {
@@ -10,6 +10,7 @@ import type {
   HistoryPair,
   LoadProgress,
 } from '@/lib/ask/types';
+import { withWatchdog } from '@/lib/ask/watchdog';
 import { detectWebGPU, isUnsupportedError } from '@/lib/ask/webgpu';
 
 export type AskStatus =
@@ -53,14 +54,6 @@ async function resetEngine(): Promise<void> {
   } catch {
     // It never loaded, so there's nothing to stop.
   }
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Timed out')), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function loadIndex(): Promise<AskIndex> {
@@ -158,16 +151,20 @@ export function useAsk() {
       let broken = false;
       try {
         const engine = await loadEngine();
-        // A hung question (a worker that died without a message) counts as
-        // a failure; if it settles later, the result is ignored.
-        outcome = await withTimeout(
-          askQuestion({
-            engine,
-            index,
-            question,
-            history: historyRef.current,
-          }),
-          ASK_TIMEOUT_MS,
+        // A question that goes quiet (a worker that died without a message)
+        // or runs far too long counts as a failure; if it settles later, the
+        // result is ignored. Progress carries no text: nothing is shown
+        // before the grounding check.
+        outcome = await withWatchdog(
+          (onProgress) =>
+            askQuestion({
+              engine,
+              index,
+              question,
+              history: historyRef.current,
+              onProgress,
+            }),
+          { idleMs: ASK_IDLE_MS, totalMs: ASK_TOTAL_MS },
         );
         if (outcome.kind === 'answer') {
           historyRef.current = [

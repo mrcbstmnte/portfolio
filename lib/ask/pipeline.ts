@@ -36,18 +36,24 @@ export async function askQuestion(args: {
   question: string;
   history: HistoryPair[];
   onDelta?: (textSoFar: string) => void;
+  // Called on every sign of life (embedding done, each topic or answer
+  // token), for a watchdog. It carries no text.
+  onProgress?: () => void;
 }): Promise<AskOutcome> {
   const { engine, index, history, onDelta } = args;
+  const onProgress = args.onProgress ?? (() => {});
   const question = args.question.trim().slice(0, MAX_QUESTION_CHARS);
   if (!question) return { kind: 'invalid' };
 
   const queryVector = await engine.embed(question);
+  onProgress();
   const { chunks, bestScore } = retrieve(index, queryVector);
 
   const topChunk = chunks.find((c) => c.id !== 'profile');
   const topic = await engine.complete(
     buildTopicMessages(question, topChunk ? topChunk.title : null),
     TOPIC_SCHEMA,
+    onProgress,
   );
   if (!parseTopicCheck(topic) || bestScore < OFF_TOPIC_FLOOR) {
     return { kind: 'off-topic', text: COPY.refusal };
@@ -57,6 +63,7 @@ export async function askQuestion(args: {
   const { text: answer, truncated } = await engine.stream(
     buildAnswerMessages(question, chunks, history),
     (delta) => {
+      onProgress();
       soFar += delta;
       onDelta?.(soFar);
     },
