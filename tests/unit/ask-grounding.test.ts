@@ -14,6 +14,14 @@ const paymongo = sections(
 const resist = sections(
   (id) => id.startsWith('project-resist-store') || id === 'profile',
 );
+// The context the reviewer used to find role-check bypasses.
+const mixed = sections(
+  (id) =>
+    id.startsWith('project-resist-store') ||
+    id.startsWith('experience-paymongo') ||
+    id.startsWith('experience-tawk-to') ||
+    id === 'profile',
+);
 const vocabulary = buildVocabulary();
 
 describe('findUngroundedClaims', () => {
@@ -54,8 +62,14 @@ describe('findUngroundedClaims', () => {
   });
 
   it('sentence starters are ignored', () => {
+    // No role word here: 'Yes. He also led QR Ph.' is now a role claim with
+    // no content words, which fails closed (see the role-check tests).
     expect(
-      findUngroundedClaims('Yes. He also led QR Ph.', context, vocabulary),
+      findUngroundedClaims(
+        'Yes. He also spearheaded QR Ph.',
+        context,
+        vocabulary,
+      ),
     ).toEqual([]);
   });
 
@@ -180,7 +194,7 @@ describe('findUngroundedClaims', () => {
       expect(
         findUngroundedClaims(
           'He was the owner of the payments team.',
-          ['Payments team. Owned by: Marc.'],
+          ['Marc owned the payments team.'],
           [],
         ),
       ).toEqual([]);
@@ -220,6 +234,121 @@ describe('findUngroundedClaims', () => {
     it('does not treat words containing a role word as roles', () => {
       expect(
         findUngroundedClaims('He misled nobody.', ['nothing'], []),
+      ).toEqual([]);
+    });
+  });
+
+  describe('role-check bypasses (review round 1)', () => {
+    const check = (answer: string) =>
+      findUngroundedClaims(answer, mixed, vocabulary);
+
+    it('faithful PayMongo roles stay grounded', () => {
+      expect(
+        findUngroundedClaims(
+          'Marc was Interim Technical Lead at PayMongo.',
+          paymongo,
+          vocabulary,
+        ),
+      ).toEqual([]);
+      expect(
+        findUngroundedClaims(
+          'At PayMongo, Marc led Direct Online Banking (DOB) payment infrastructure.',
+          paymongo,
+          vocabulary,
+        ),
+      ).toEqual([]);
+      expect(check('Marc was Interim Technical Lead at PayMongo.')).toEqual([]);
+    });
+
+    it('a role sentence with no content words takes the previous one', () => {
+      expect(
+        check('Marc built RESIST, a streetwear store. He led it.'),
+      ).toEqual(['led']);
+      expect(
+        check('Marc built RESIST, a streetwear store. He was its CTO.'),
+      ).toEqual(['CTO']);
+    });
+
+    it('a role sentence with no content words at all fails closed', () => {
+      expect(check('He led.')).toEqual(['led']);
+      // "QR Ph" is too short to be a content word, so nothing ties "led"
+      // to a context sentence.
+      expect(
+        findUngroundedClaims('Yes. He also led QR Ph.', paymongo, vocabulary),
+      ).toEqual(['led']);
+    });
+
+    it('the role and the content in different context sentences fail', () => {
+      expect(
+        findUngroundedClaims(
+          'He was the owner of the payments team.',
+          ['Payments team. Owned by: Marc.'],
+          [],
+        ),
+      ).toEqual(['owner']);
+    });
+
+    it('newlines and bullets end a sentence', () => {
+      expect(
+        check(
+          'Marc led RESIST\nMarc was Interim Technical Lead at PayMongo for Direct Online Banking',
+        ),
+      ).toEqual(['led']);
+      expect(
+        check(
+          '- Marc led RESIST\n- Marc was Interim Technical Lead at PayMongo for Direct Online Banking',
+        ),
+      ).toEqual(['led']);
+    });
+
+    it('a multi-word role split across lines is still a role', () => {
+      expect(check('Marc was head\nof RESIST.')).toEqual(['head of']);
+    });
+
+    it('the role and the content must share a context sentence', () => {
+      // The PayMongo chunk says "leading" in one highlight and the banks in
+      // another, so the old same-section rule accepted this.
+      expect(
+        check(
+          'Marc led payment services for major Philippine banks, including UnionBank.',
+        ),
+      ).toEqual(['led']);
+      // tawk.to's chunk mentions "the CTO", but not as Marc's role.
+      expect(check('Marc was the CTO at tawk.to.')).toEqual(['CTO']);
+    });
+
+    it('a role inside a hyphenated compound in the context grounds nothing', () => {
+      // RESIST's chunk says "admin-managed banner".
+      expect(check('Marc managed the RESIST store.')).toEqual(['managed']);
+    });
+
+    it('catches other inflections of the role words', () => {
+      expect(check('Marc cofounded RESIST.')).toEqual(['cofounded']);
+      expect(check('Marc leads RESIST.')).toEqual(['leads']);
+      expect(check('Marc was the leader of RESIST.')).toEqual(['leader']);
+      expect(check('Marc heads RESIST.')).toEqual(['heads']);
+      expect(check('Marc manages RESIST.')).toEqual(['manages']);
+      expect(check('Marc was a co-founder of RESIST.')).toEqual(['co-founder']);
+    });
+
+    it('checks each clause of a compound sentence on its own', () => {
+      expect(
+        check(
+          'Marc led RESIST and was Interim Technical Lead at PayMongo for Direct Online Banking.',
+        ),
+      ).toEqual(['led']);
+      expect(
+        check('Marc was Interim Technical Lead at PayMongo; he led RESIST.'),
+      ).toEqual(['led']);
+    });
+
+    it('role words are not content words, so any family form matches', () => {
+      expect(
+        findUngroundedClaims(
+          'Marc was leading and heading payments.',
+          ['Marc led and headed payments.'],
+          [],
+        ),
       ).toEqual([]);
     });
   });

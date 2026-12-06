@@ -1,6 +1,6 @@
 // Plain-code grounding check: flags claims in a model answer (numbers, known
 // vocabulary terms, capitalised names) that the context never mentioned, and
-// roles (founded, led, owner…) that no single context section gives Marc.
+// roles (founded, led, owner…) that no single context sentence gives Marc.
 
 const STOPLIST = new Set([
   'yes',
@@ -46,41 +46,53 @@ const STOPLIST = new Set([
   'check',
 ]);
 
-// Each role word in an answer, mapped to its family: any form of the same
-// family in a context section can ground it.
+// Role families: a role word in an answer is grounded by any form of its
+// family in a context sentence.
 const ROLE_FAMILIES: Record<string, string[]> = {
-  found: ['found', 'founded', 'founder', 'co-founded'],
-  own: ['own', 'owns', 'owned', 'owner'],
+  found: [
+    'found',
+    'founded',
+    'founder',
+    'founders',
+    'founding',
+    'co-founded',
+    'cofounded',
+    'co-founder',
+    'cofounder',
+    'co-founders',
+    'cofounders',
+  ],
+  own: ['own', 'owns', 'owned', 'owner', 'owners', 'owning'],
   ceo: ['ceo'],
   cto: ['cto'],
   cfo: ['cfo'],
   coo: ['coo'],
-  head: ['head', 'headed', 'head of'],
-  director: ['director'],
-  manage: ['manage', 'managed', 'manager'],
-  lead: ['lead', 'led', 'leading', 'leader'],
+  head: ['head', 'heads', 'headed', 'heading', 'head of'],
+  director: ['director', 'directors'],
+  manage: ['manage', 'manages', 'managed', 'manager', 'managers', 'managing'],
+  lead: ['lead', 'leads', 'led', 'leading', 'leader', 'leaders'],
 };
 
-const ROLE_WORDS: [word: string, family: string][] = [
-  ['co-founded', 'found'],
-  ['founded', 'found'],
-  ['founder', 'found'],
-  ['owner', 'own'],
-  ['owns', 'own'],
-  ['owned', 'own'],
-  ['ceo', 'ceo'],
-  ['cto', 'cto'],
-  ['cfo', 'cfo'],
-  ['coo', 'coo'],
-  ['head of', 'head'],
-  ['headed', 'head'],
-  ['director', 'director'],
-  ['manager', 'manage'],
-  ['managed', 'manage'],
-  ['lead', 'lead'],
-  ['led', 'lead'],
-  ['leading', 'lead'],
-];
+// The words that make an answer sentence a role claim. "found", "own" and a
+// bare "head" are too common in other senses to count on the answer side.
+const ROLE_WORDS: [word: string, family: string][] = Object.entries(
+  ROLE_FAMILIES,
+)
+  .flatMap(([family, forms]) =>
+    forms
+      .filter((form) => !['found', 'own', 'head'].includes(form))
+      .map((form): [string, string] => [form, family]),
+  )
+  // Longest first, so "co-founded" is reported instead of "founded".
+  .sort((a, b) => b[0].length - a[0].length);
+
+// Role forms never count as content words, so "leader" in an answer doesn't
+// need the literal word "leader" in the context.
+const ROLE_FORM_WORDS = new Set(
+  Object.values(ROLE_FAMILIES)
+    .flat()
+    .flatMap((form) => form.split(/[^\p{L}]+/u)),
+);
 
 // Words of 4+ letters that say nothing about what a sentence claims.
 const CONTENT_STOPLIST = new Set([
@@ -204,36 +216,92 @@ function contentWords(sentence: string): string[] {
   return [
     ...new Set(
       (sentence.toLowerCase().match(/\p{L}+/gu) ?? []).filter(
-        (word) => word.length >= 4 && !CONTENT_STOPLIST.has(word),
+        (word) =>
+          word.length >= 4 &&
+          !CONTENT_STOPLIST.has(word) &&
+          !ROLE_FORM_WORDS.has(word),
       ),
     ),
   ];
 }
 
-// A sentence that gives Marc a role is grounded only if one section states a
-// role of the same family and at least half of the sentence's content words.
-function ungroundedRoles(text: string, sections: string[]): Claim[] {
+// A role word in an answer: word-bounded, any whitespace inside "head of".
+function roleRegExp(word: string): RegExp {
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])${escapeRegExp(word).replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}_])`,
+    'giu',
+  );
+}
+
+// A role form in the context, but not inside a hyphenated compound: the
+// "managed" in "admin-managed banner" is not anyone's role.
+function hasRoleForm(sentence: string, form: string): boolean {
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_-])${escapeRegExp(form)}(?![\\p{L}\\p{N}_-])`,
+    'iu',
+  ).test(sentence);
+}
+
+// Answer pieces checked on their own: sentences, lines, bullets and clauses
+// joined by ";", ", and", ", but", "while" or "and was"/"and he"…
+const ANSWER_BREAK =
+  /[.!?]+(?=\s|$)|\n+|•|;|,\s*(?:and|but|while|whereas)\b|\s+(?:and|but)\s+(?=(?:was|is|has|had|also|then|later|he|marc)\b)|\s+while\b/giu;
+
+// Context sentences end at . ! or ? followed by whitespace, or at a newline.
+const CONTEXT_BREAK = /[.!?]+(?=\s|$)|\n+/u;
+
+function answerPieces(text: string): Claim[] {
+  const pieces: Claim[] = [];
+  let start = 0;
+  for (const m of text.matchAll(ANSWER_BREAK)) {
+    pieces.push({ index: start, text: text.slice(start, m.index) });
+    start = m.index + m[0].length;
+  }
+  pieces.push({ index: start, text: text.slice(start) });
+  return pieces.filter((piece) => piece.text.trim());
+}
+
+// A piece of the answer that gives Marc a role is grounded only if a single
+// context sentence has a form of the same role family and at least half of
+// the piece's content words. A piece with no content words ("He led it.")
+// uses the previous piece's; with none at all, the role is ungrounded.
+function ungroundedRoles(answer: string, sections: string[]): Claim[] {
+  // Keep "head of" whole across a line break (same length, so indexes hold).
+  const text = answer.replace(/\bhead\s+of\b/giu, (m) => m.replace(/\s/g, ' '));
+  const sentences = sections.flatMap((section) =>
+    section
+      .split(CONTEXT_BREAK)
+      .map(normalise)
+      .filter((sentence) => sentence),
+  );
   const found: Claim[] = [];
-  // A sentence ends at . ! or ? followed by a space or the end, so the dot in
-  // "Next.js" doesn't split it.
-  for (const sentence of text.matchAll(/(?:[^.!?]|[.!?](?!\s|$))+[.!?]*/g)) {
-    const words = contentWords(sentence[0]);
-    const supporting = sections.filter((section) => {
-      const matched = words.filter((w) => containsTerm(section, w)).length;
-      return matched * 2 >= words.length;
-    });
-    // Longer role words come first, so "co-founded" also covers "founded".
+  let previous: string[] = [];
+  for (const piece of answerPieces(text)) {
+    const own = contentWords(piece.text);
+    if (own.length) previous = own;
+    const words = own.length ? own : previous;
     const covered = new Set<number>();
     for (const [word, family] of ROLE_WORDS) {
-      for (const m of sentence[0].matchAll(termRegExp(word, 'giu'))) {
+      for (const m of piece.text.matchAll(roleRegExp(word))) {
         const end = m.index + m[0].length;
         if (covered.has(end)) continue;
         covered.add(end);
-        const grounded = supporting.some((section) =>
-          ROLE_FAMILIES[family].some((form) => containsTerm(section, form)),
-        );
-        if (!grounded)
-          found.push({ index: sentence.index + m.index, text: m[0] });
+        const grounded =
+          words.length > 0 &&
+          sentences.some(
+            (sentence) =>
+              ROLE_FAMILIES[family].some((form) =>
+                hasRoleForm(sentence, form),
+              ) &&
+              words.filter((w) => containsTerm(sentence, w)).length * 2 >=
+                words.length,
+          );
+        if (!grounded) {
+          found.push({
+            index: piece.index + m.index,
+            text: m[0].replace(/\s+/g, ' '),
+          });
+        }
       }
     }
   }
@@ -268,7 +336,7 @@ export function findUngroundedClaims(
     if (!containsTerm(ctx, normalise(run.text))) found.push(run);
   }
 
-  found.push(...ungroundedRoles(text, context.map(normalise)));
+  found.push(...ungroundedRoles(text, context));
 
   found.sort((a, b) => a.index - b.index);
   const seen = new Set<string>();
