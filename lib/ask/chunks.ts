@@ -19,16 +19,30 @@ function uniqueId(base: string, used: Set<string>): string {
   return id;
 }
 
-// Splits an MDX body into its `## ` sections, ignoring fenced code blocks.
+// `### ` subsections kept out of the index. The case study's eval write-up
+// describes invented claims the model once made; as retrieved context those
+// claims would read as facts and pass the grounding check.
+const EXCLUDED_SUBSECTIONS = new Set(['How well it works']);
+
+// Splits an MDX body into its `## ` sections, ignoring fenced code blocks and
+// dropping excluded `### ` subsections (up to the next heading).
 function splitSections(body: string): { heading: string; text: string }[] {
   const sections: { heading: string; lines: string[] }[] = [];
   let inFence = false;
+  let skipping = false;
   for (const line of body.split('\n')) {
     if (line.trimStart().startsWith('```')) inFence = !inFence;
-    const match = inFence ? null : /^## (.+)$/.exec(line);
-    if (match) {
-      sections.push({ heading: match[1].trim(), lines: [] });
-    } else if (sections.length > 0) {
+    const section = inFence ? null : /^## (.+)$/.exec(line);
+    const subsection = inFence ? null : /^### (.+)$/.exec(line);
+    if (section) {
+      skipping = false;
+      sections.push({ heading: section[1].trim(), lines: [] });
+    } else if (subsection) {
+      skipping = EXCLUDED_SUBSECTIONS.has(subsection[1].trim());
+      if (!skipping && sections.length > 0) {
+        sections[sections.length - 1].lines.push(line);
+      }
+    } else if (!skipping && sections.length > 0) {
       sections[sections.length - 1].lines.push(line);
     }
   }

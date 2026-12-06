@@ -48,6 +48,23 @@ describe('ask chunks', () => {
     }
   });
 
+  it('keeps the case study eval write-up out of the index', () => {
+    const feature = byId('project-portfolio-ask-about-marc');
+    expect(feature?.text).toContain('It runs in the browser.');
+    for (const chunk of chunks) {
+      for (const phrase of [
+        'How well it works',
+        'Vue.js among',
+        // RESIST really is a streetwear brand; only the invented claim is out.
+        'founded a streetwear brand',
+        'frontend framework among',
+        'docs/ask-eval.md',
+      ]) {
+        expect(chunk.text, `${chunk.id}: ${phrase}`).not.toContain(phrase);
+      }
+    }
+  });
+
   it('has profile, contact, skills and education chunks', () => {
     expect(byId('profile')?.url).toBe('/');
     expect(byId('contact')?.url).toBe('/#contact');
