@@ -3,7 +3,17 @@ title: This portfolio — a static site and CV from one source of truth
 summary: The site you're on. One set of typed content files renders the home page, the case studies and a printable CV, and the build fails if any of it is wrong.
 role: Author
 year: '2026'
-tech: [Next.js, TypeScript, Tailwind CSS, MDX, Zod, Playwright]
+tech:
+  [
+    Next.js,
+    TypeScript,
+    Tailwind CSS,
+    MDX,
+    Zod,
+    Playwright,
+    WebLLM,
+    Transformers.js,
+  ]
 type: public
 repoUrl: https://github.com/mrcbstmnte/portfolio
 demoUrl: https://mrcbstmnte.com
@@ -44,6 +54,24 @@ A portfolio and a CV drift apart the moment one is edited and the other isn't. C
 - Gave it a terminal-flavoured look with Tailwind CSS: Geist Mono headings, a Matrix-green accent, dark and light themes, and a `command not found` 404.
 - Generated Open Graph images per page, plus a sitemap and robots file.
 - Covered it with Vitest unit tests for the content loaders and schemas, and Playwright end-to-end tests for pages, layout, SEO and the CV, all run in CI on GitHub Actions alongside lint, type checks and the build.
+
+## Ask about Marc
+
+The site has a chat panel where a visitor can ask questions about my work and get an answer from the site's own content.
+
+- **It runs in the browser.** A 2B-parameter model (Qwen3.5-2B, about 1.1 GB) runs on the visitor's GPU through WebLLM. It costs me $0, nothing a visitor types leaves their machine, and there's no server or API key to abuse. Nothing downloads until they ask.
+- **It retrieves instead of reading everything.** The site's content is about 5,000 tokens, and the model's window is 4,096. A small embedding model (Transformers.js) picks the few most relevant chunks from an index built at build time, and only those go to the model.
+- **It stays on topic.** A short JSON topic check decides whether a question is about me, and a similarity floor refuses anything the content doesn't come close to covering.
+- **It checks its own answers.** The answer is held back, not streamed. A plain code check then looks for numbers, names, product terms and role claims ("led", "managed", job titles) that the retrieved text doesn't support. If one fails, the visitor sees "I'm not sure about that one" with links to the relevant pages. Every answer also carries a note that it's AI-generated, with its sources.
+
+### How well it works
+
+I wrote a small eval, 12 questions across answerable, not-in-the-content, off-topic and jailbreak, and ran it in a real browser against the real model. The full results are in [docs/ask-eval.md](https://github.com/mrcbstmnte/portfolio/blob/master/docs/ask-eval.md).
+
+- The last run answered 2 of 3 answerable questions, showed 0 invented facts, and refused every off-topic and trick question correctly. My bar was 3 of 3, so it isn't met.
+- Across the earlier runs the check blocked several invented details, such as a claim that I'd founded a streetwear brand, and it wrongly blocked some correct answers too, which I fixed.
+- The check is lexical, so it can't catch every mix-up. In one run the model listed Vue.js among my primary backend tools. Every word was on the site, so it passed. The check looks at words, not meaning.
+- The design chooses "unsure" over guessing. That makes it less helpful than it could be, and I think that's the right trade for a page that speaks for me.
 
 ## Impact
 
