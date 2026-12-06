@@ -233,6 +233,23 @@ test('closing mid-answer and reopening shows the finished answer', async ({
   await expect(input(page)).toBeEnabled();
 });
 
+test('reopening mid-answer moves focus into the panel', async ({ page }) => {
+  await installFakeEngine(page, { slow: true });
+  await page.goto('/');
+  await openReady(page);
+  await ask(page, 'Has he led a team?');
+  await expect(input(page)).toBeDisabled();
+  await panel(page).getByRole('button', { name: 'Close' }).click();
+  await launcher(page).click();
+  await expect(input(page)).toBeDisabled();
+  expect(
+    await panel(page).evaluate((el) => el.contains(document.activeElement)),
+  ).toBe(true);
+  // Once the answer finishes, focus moves on to the input.
+  await expect(panel(page).getByText(ANSWER)).toBeVisible();
+  await expect(input(page)).toBeFocused();
+});
+
 test('conversation survives client-side navigation', async ({ page }) => {
   await installFakeEngine(page);
   await page.goto('/');

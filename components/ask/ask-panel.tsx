@@ -87,7 +87,10 @@ export default function AskPanel({
       active && active !== document.body && !panelRef.current?.contains(active);
     if (!justOpened && focusElsewhere) return;
     if (status === 'ready') {
+      // Reopened mid-answer: the input is disabled, so park focus on Close;
+      // it moves on to the input when the answer finishes.
       if (!busy) inputRef.current?.focus();
+      else if (justOpened) closeRef.current?.focus();
     } else {
       (primaryRef.current ?? closeRef.current)?.focus();
     }
