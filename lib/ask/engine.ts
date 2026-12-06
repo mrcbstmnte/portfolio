@@ -1,0 +1,26 @@
+import type { ChatMessage, LoadProgress } from './types';
+
+export interface AskEngine {
+  isCached(): Promise<boolean>;
+  load(onProgress: (p: LoadProgress) => void): Promise<void>;
+  embed(text: string): Promise<number[]>;
+  complete(messages: ChatMessage[], jsonSchema: string): Promise<string>;
+  stream(
+    messages: ChatMessage[],
+    onDelta: (delta: string) => void,
+  ): Promise<string>;
+}
+
+declare global {
+  interface Window {
+    __askEngine?: AskEngine;
+  }
+}
+
+export async function getEngine(): Promise<AskEngine> {
+  if (typeof window !== 'undefined' && window.__askEngine) {
+    return window.__askEngine;
+  }
+  const { createWebEngine } = await import('./web-engine');
+  return createWebEngine();
+}

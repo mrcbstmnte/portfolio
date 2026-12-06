@@ -1,0 +1,72 @@
+import { COPY, MAX_QUESTION_CHARS, OFF_TOPIC_FLOOR } from './config';
+import type { AskEngine } from './engine';
+import { findUngroundedClaims } from './grounding';
+import {
+  buildAnswerMessages,
+  buildTopicMessages,
+  parseTopicCheck,
+  TOPIC_SCHEMA,
+} from './prompt';
+import { retrieve } from './retrieve';
+import type {
+  AskIndex,
+  AskOutcome,
+  HistoryPair,
+  IndexedChunk,
+  Source,
+} from './types';
+
+function sourcesOf(chunks: IndexedChunk[]): Source[] {
+  const nonProfile = chunks.filter((c) => c.id !== 'profile');
+  const pool = nonProfile.length ? nonProfile : chunks;
+  const seen = new Set<string>();
+  const sources: Source[] = [];
+  for (const c of pool) {
+    if (seen.has(c.url)) continue;
+    seen.add(c.url);
+    const title = c.projectSlug ? c.title.split(' — ')[0] : c.title;
+    sources.push({ title, url: c.url });
+  }
+  return sources;
+}
+
+export async function askQuestion(args: {
+  engine: AskEngine;
+  index: AskIndex;
+  question: string;
+  history: HistoryPair[];
+  onDelta?: (textSoFar: string) => void;
+}): Promise<AskOutcome> {
+  const { engine, index, history, onDelta } = args;
+  const question = args.question.trim().slice(0, MAX_QUESTION_CHARS);
+  if (!question) return { kind: 'invalid' };
+
+  const queryVector = await engine.embed(question);
+  const { chunks, bestScore } = retrieve(index, queryVector);
+
+  const topChunk = chunks.find((c) => c.id !== 'profile');
+  const topic = await engine.complete(
+    buildTopicMessages(question, topChunk ? topChunk.title : null),
+    TOPIC_SCHEMA,
+  );
+  if (!parseTopicCheck(topic) || bestScore < OFF_TOPIC_FLOOR) {
+    return { kind: 'off-topic', text: COPY.refusal };
+  }
+
+  let soFar = '';
+  const answer = await engine.stream(
+    buildAnswerMessages(question, chunks, history),
+    (delta) => {
+      soFar += delta;
+      onDelta?.(soFar);
+    },
+  );
+
+  const context = chunks.map((c) => `${c.title}\n${c.text}`).join('\n');
+  const ungrounded = findUngroundedClaims(answer, context, index.vocabulary);
+  const sources = sourcesOf(chunks);
+  if (ungrounded.length) {
+    return { kind: 'unsure', text: COPY.unsure, sources };
+  }
+  return { kind: 'answer', text: answer, sources };
+}

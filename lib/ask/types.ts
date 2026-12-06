@@ -21,3 +21,13 @@ export type ChatMessage = {
 };
 
 export type HistoryPair = { question: string; answer: string };
+
+export type LoadProgress = { progress: number; text: string };
+
+export type Source = { title: string; url: string };
+
+export type AskOutcome =
+  | { kind: 'invalid' }
+  | { kind: 'off-topic'; text: string }
+  | { kind: 'answer'; text: string; sources: Source[] }
+  | { kind: 'unsure'; text: string; sources: Source[] };
