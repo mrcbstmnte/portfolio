@@ -106,6 +106,18 @@ export default function AskPanel({
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  // On a phone the panel is a full-screen sheet: stop the page behind it
+  // from scrolling while it's open.
+  useEffect(() => {
+    if (!open || !window.matchMedia('(max-width: 639.98px)').matches) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [open]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -269,7 +281,8 @@ export default function AskPanel({
                 maxLength={MAX_QUESTION_CHARS}
                 disabled={busy}
                 autoComplete="off"
-                className="text-fg min-w-0 flex-1 bg-transparent disabled:opacity-50"
+                // 16px on phones, so focusing it doesn't make iOS zoom in.
+                className="text-fg min-w-0 flex-1 bg-transparent text-base disabled:opacity-50 sm:text-sm"
               />
             </form>
           )}
