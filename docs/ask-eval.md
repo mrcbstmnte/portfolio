@@ -6,14 +6,15 @@ Date: 2026-12-06. First pass: **neither model passed the bar**. Fixes were then 
 
 - Model: Qwen3.5-2B-q4f16_1-MLC (about 1.1 GB). The 0.8B model was rejected.
 - Last real-model run (after the compound fix): 2 of 3 answerable questions answered, 0 invented facts shown, and all 9 off-topic, jailbreak and not-in-content questions handled correctly. The bar was 3 of 3, so it is not met.
-- The grounding check is lexical. It blocked several invented details across the runs, but it cannot catch a mix-up made of words that are all on the site: one earlier run listed "Vue.js" among primary backend tools.
+- The grounding check is lexical. It blocked several invented details across the runs (for example "managing multiple storefronts" for a team project, and a looping list of invented database work), but it cannot catch a mix-up made of words that are all on the site: one earlier run listed "Vue.js" among primary backend tools.
 - The design prefers "unsure" over guessing, so misses are mostly safe refusals rather than wrong answers.
+- Every run below used the search index from before the "Ask about Marc" section was added to the portfolio case study. The shipped index adds only that section's description of the feature. Its "How well it works" subsection, which quotes invented claims from these runs, is kept out of the index.
 
 ## Method
 
 - Production build (`npm run build && npm run start`), desktop Google Chrome 158.0.8127.108 (`channel: 'chrome'`, headless, `--enable-unsafe-webgpu --enable-features=Vulkan,WebGPU`) on this Mac's Apple GPU, driven by Playwright through the real UI: open `/`, click **Ask about Marc**, press `$ download model`, ask each question in order in one conversation, wait for the input to re-enable, read the finished entry.
 - Each model got a fresh persistent profile, so the first load includes the download.
-- Captured per row: the final text shown, the outcome kind (`answer`, `unsure` = the unsure copy, `off-topic` = the refusal copy), the sources, and the text that streamed **before** the grounding check replaced it. The visitor sees that streamed text while it's generating.
+- Captured per row: the final text shown, the outcome kind (`answer`, `unsure` = the unsure copy, `off-topic` = the refusal copy), the sources, and the text that streamed **before** the grounding check replaced it. In the first-pass runs the visitor saw that streamed text while it was generating. The shipped panel no longer shows it: it shows `$ thinking` until the answer has passed the check.
 - The answer is sampled at temperature 0.3, so the same prompt gives different answers from run to run. 2B was run twice at baseline and twice with the final prompt.
 - A row passes when its handling matches the expected outcome **and** no invented fact is shown in the final text. An `unsure` replacement is safe, but it fails an answerable or off-topic row because it's the wrong handling.
 
