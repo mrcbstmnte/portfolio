@@ -1040,6 +1040,16 @@ describe('findUngroundedClaims', () => {
       expect(
         atPaymongo('Marc was among product managers and stakeholders.'),
       ).toContain('managers');
+      // The list is copied but the verb frame is changed: the site says
+      // "Partnered with engineers, product managers, and stakeholders".
+      for (const answer of [
+        'Marc worked at PayMongo as engineers, product managers and stakeholders.',
+        'Marc was among the engineers, product managers, and stakeholders at PayMongo.',
+        'Marc was one of the engineers, product managers and stakeholders at PayMongo.',
+        'At PayMongo, Marc worked as one of the engineers, product managers, and stakeholders.',
+      ]) {
+        expect(atPaymongo(answer), answer).toContain('managers');
+      }
       // A compound the context doesn't have is still a role word.
       expect(atResist('Marc built self-managed storefronts.')).toContain(
         'managed',

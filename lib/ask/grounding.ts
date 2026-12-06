@@ -497,7 +497,10 @@ const NEIGHBOURS = 2;
 
 // The context sentences that have the role word at [start, end) of the answer
 // sentence word for word, with the NEIGHBOURS words before and after it. Near
-// a sentence edge, the context sentence must start or end there too.
+// a sentence edge, the context sentence must start or end there too. The
+// answer must also have, right before that, every word of the context
+// sentence from its start ("Partnered with engineers, product managers…"),
+// so a changed frame ("was among the engineers, product managers…") fails.
 function verbatimNeighbourhood(
   sentence: string,
   start: number,
@@ -510,15 +513,19 @@ function verbatimNeighbourhood(
   if (first < 0 || last < first) return [];
   const atStart = first < NEIGHBOURS;
   const atEnd = last >= tokens.length - NEIGHBOURS;
-  const want = tokens
-    .slice(Math.max(0, first - NEIGHBOURS), last + 1 + NEIGHBOURS)
-    .map((t) => t.word);
+  const from = Math.max(0, first - NEIGHBOURS);
+  const words = tokens.map((t) => t.word);
+  const want = words.slice(from, last + 1 + NEIGHBOURS);
   const found: number[] = [];
-  contextSentences.forEach((words, s) => {
-    for (let i = 0; i + want.length <= words.length; i++) {
+  contextSentences.forEach((ctxWords, s) => {
+    for (let i = 0; i + want.length <= ctxWords.length; i++) {
       if (atStart && i !== 0) break;
-      if (atEnd && i + want.length !== words.length) continue;
-      if (want.every((w, j) => words[i + j] === w)) {
+      if (atEnd && i + want.length !== ctxWords.length) continue;
+      if (
+        i <= from &&
+        want.every((w, j) => ctxWords[i + j] === w) &&
+        ctxWords.slice(0, i).every((w, j) => words[from - i + j] === w)
+      ) {
         found.push(s);
         return;
       }
