@@ -44,6 +44,17 @@ const STOPLIST = new Set([
   'which',
   'who',
   'check',
+  // Sentence adverbs and connectives ("Additionally, he…") are not names.
+  'additionally',
+  'however',
+  'furthermore',
+  'moreover',
+  'overall',
+  'notably',
+  'then',
+  'later',
+  'previously',
+  'currently',
 ]);
 
 // Role families: a role word in an answer is grounded by a form of its
@@ -418,9 +429,10 @@ function entitiesIn(sentence: string, vocabulary: string[]): string[] {
 // context sentence (for a title noun, a title or "Role:" line):
 // - has a form of the same role family;
 // - has at least half of the piece's content words, and of the wider piece's
-//   (cut with fewer breaks);
-// - has the role's object, the first content word after the role word
-//   ("led RESIST" needs "resist");
+//   (cut with fewer breaks) unless each other clause of the wider piece is
+//   itself said by a sentence of the same project or company;
+// - has the role's object, the first content word after the role word and
+//   before a comma and a verb ("led RESIST" needs "resist");
 // - comes from a chunk that names every entity in the answer sentence
 //   ("led payment infrastructure at Valore" needs Valore in that chunk).
 // With no content words at all, the role is ungrounded.
@@ -434,10 +446,12 @@ function ungroundedRoles(
   const text = answer.replace(/\bhead\s+of\b/giu, (m) => m.replace(/\s/g, ' '));
   const sentences = contextSentences(sections);
   const chunkTexts = groupTexts(sections);
+  const groups = sections.map(groupOf);
   const wide = splitPieces(text, WIDE_BREAK);
   const answerSentences = splitPieces(text, SENTENCE_BREAK);
+  const pieces = splitPieces(text, ANSWER_BREAK);
   const found: Claim[] = [];
-  for (const piece of splitPieces(text, ANSWER_BREAK)) {
+  for (const piece of pieces) {
     const covered: [number, number][] = [];
     for (const [word, family] of ROLE_WORDS) {
       for (const m of piece.text.matchAll(roleRegExp(word))) {
@@ -447,7 +461,18 @@ function ungroundedRoles(
         if (covered.some(([s, e]) => start < e && end > s)) continue;
         covered.push([start, end]);
         const at = piece.index + start;
-        const wideWords = pieceAt(wide, at)?.words ?? piece.words;
+        const widePiece = pieceAt(wide, at);
+        const wideWords = widePiece?.words ?? piece.words;
+        // The other clauses of the wide piece ("…QR Ph payment processing
+        // and built and maintained payment services…").
+        const rest = widePiece
+          ? pieces.filter(
+              (p) =>
+                p !== piece &&
+                p.index >= widePiece.index &&
+                p.index < widePiece.index + widePiece.text.length,
+            )
+          : [];
         const si = answerSentences.findIndex(
           (p) => at >= p.index && at < p.index + p.text.length,
         );
@@ -464,7 +489,11 @@ function ungroundedRoles(
             ),
           );
         }
-        const object = contentWords(piece.text.slice(end))[0];
+        // A comma and a verb start a new clause ("Interim Technical Lead,
+        // spearheaded…", "…, acting as…"): the object doesn't lie past it.
+        const object = contentWords(
+          piece.text.slice(end).split(/,\s*(?=\p{L}{2,}(?:ing|ed)\b)/u)[0],
+        )[0];
         const titleOnly = TITLE_NOUNS.has(word);
         const grounded =
           piece.words.length > 0 &&
@@ -476,7 +505,17 @@ function ungroundedRoles(
               ) &&
               (!object || containsTerm(sentence.text, object)) &&
               halfOf(piece.words, sentence.text) &&
-              halfOf(wideWords, sentence.text) &&
+              (halfOf(wideWords, sentence.text) ||
+                // Or each other clause is said by a sentence of the same
+                // project or company.
+                (rest.length > 0 &&
+                  rest.every((p) =>
+                    sentences.some(
+                      (s) =>
+                        groups[s.chunk] === groups[sentence.chunk] &&
+                        halfOf(p.words, s.text),
+                    ),
+                  ))) &&
               entities.every((entity) =>
                 containsTerm(chunkTexts[sentence.chunk], entity),
               ),

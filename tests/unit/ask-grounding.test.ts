@@ -583,4 +583,109 @@ describe('findUngroundedClaims', () => {
       ).toEqual([]);
     });
   });
+
+  describe('false alarms from the 9b re-test', () => {
+    // The chunks retrieved for "What did he do at PayMongo?", in order.
+    const retrieved = [
+      'profile',
+      'project-direct-online-banking-payments-context',
+      'experience-paymongo-philippines-inc-1',
+      'experience-paymongo-philippines-inc-2',
+      'project-resist-store-what-i-did',
+      'project-resist-store-overview',
+      'experience-akubo-software-philippines-inc-1',
+      'project-white-label-ecommerce-platform-problem',
+      'project-knowledgebase-and-crm-what-i-did',
+      'skills-data-storage',
+      'project-knowledgebase-and-crm-overview',
+      'skills-testing',
+    ].map((id) => {
+      const chunk = chunks.find((c) => c.id === id);
+      if (!chunk) throw new Error(`missing chunk ${id}`);
+      return `${chunk.title}\n${chunk.text}`;
+    });
+    const names = buildNames();
+    const check = (answer: string) =>
+      findUngroundedClaims(answer, retrieved, vocabulary, names);
+
+    // The raw Qwen3.5-2B answers from task-9-results/results-9b-run{1,2,3}.
+    const run1 =
+      'Marc led the initial implementation of QR Ph payment processing and built and maintained Direct Online Banking (DOB) payment services supporting ~₱10 million in monthly volume. He acted as Interim Technical Lead, spearheaded the initial implementation of QR Ph payment processing, and built and maintained payment services processing online banking transactions through major Philippine banks. He also ran code reviews and set testing standards that raised code quality and maintainability across the team.';
+    const run2 =
+      'Marc served as an Interim Technical Lead from 2023 to 2023, acting as the lead for Direct Online Banking (DOB) payment infrastructure that processed over ₱10 million in monthly volume. He spearheaded the initial implementation of QR Ph payment processing and built and maintained payment services for online banking transactions through major Philippine banks like BPI and UnionBank. Additionally, he led code reviews and set testing standards that raised code quality and maintainability across the team.';
+    const run3 =
+      'Marc worked as a Senior Software Engineer and Interim Technical Lead at PayMongo Philippines Inc. from 2023, leading technical design and architecture decisions for Direct Online Banking (DOB) payment infrastructure supporting over ₱10 million in monthly volume. He spearheaded the initial implementation of QR Ph payment processing and built and maintained payment services processing online banking transactions through major Philippine banks like BPI and UnionBank. Additionally, he built and maintained payment services powering transactions through Philippine banks, mentored junior engineers, and set testing standards that raised code quality and maintainability across the team.';
+
+    it('the faithful run 3 answer passes', () => {
+      expect(check(run3)).toEqual([]);
+    });
+
+    it('runs 1 and 2 flag only "led" where the site says spearheaded or ran', () => {
+      expect(check(run1)).toEqual(['led']);
+      expect(check(run2)).toEqual(['led']);
+    });
+
+    it('a sentence adverb is not a name', () => {
+      for (const adverb of [
+        'Additionally',
+        'Also',
+        'However',
+        'Furthermore',
+        'Moreover',
+        'Overall',
+        'Notably',
+        'In addition',
+        'Then',
+        'Later',
+        'Previously',
+        'Currently',
+        'Before',
+        'After',
+      ]) {
+        const answer = `${adverb}, he ran code reviews and set testing standards that raised code quality and maintainability across the team.`;
+        expect(check(answer), answer).toEqual([]);
+      }
+    });
+
+    it('a title is not followed by an object across a comma and a verb', () => {
+      for (const answer of [
+        'He acted as Interim Technical Lead, spearheaded the initial implementation of QR Ph payment processing.',
+        'Marc served as an Interim Technical Lead from 2023 to 2023, acting as the lead for Direct Online Banking (DOB) payment infrastructure.',
+      ]) {
+        expect(check(answer), answer).toEqual([]);
+      }
+    });
+
+    it('a clause split off the role passes the wide rule if the same company has it', () => {
+      expect(
+        check(
+          'He spearheaded the initial implementation of QR Ph payment processing and built and maintained payment services processing online banking transactions through major Philippine banks like BPI and UnionBank.',
+        ),
+      ).toEqual([]);
+    });
+
+    it('still flags wrong objects and clauses from elsewhere', () => {
+      for (const [answer, role] of [
+        // The site says "Ran code reviews", not led.
+        [
+          'Additionally, he led code reviews and set testing standards that raised code quality and maintainability across the team.',
+          'led',
+        ],
+        // An object after a comma that doesn't start a new verb still counts.
+        ['Marc was Interim Technical Lead, for the streetwear store.', 'Lead'],
+        // The split-off clause is not about PayMongo.
+        [
+          'He spearheaded the initial implementation of QR Ph payment processing and shipped the race-safe storefront checkout with stock reservations and theming.',
+          'spearheaded',
+        ],
+        ['Marc was Interim Technical Lead, building the RESIST store.', 'Lead'],
+        [
+          'Marc acted as Interim Technical Lead, leading the streetwear store.',
+          'leading',
+        ],
+      ]) {
+        expect(check(answer), answer).toContain(role);
+      }
+    });
+  });
 });
