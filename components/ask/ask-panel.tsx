@@ -224,8 +224,8 @@ export default function AskPanel({
             {pending && (
               <div className="space-y-1">
                 <Question text={pending.question} />
-                <p className="break-words whitespace-pre-wrap">
-                  {pending.streaming}
+                <p className="text-muted">
+                  $ thinking
                   <span className="cursor-blink" aria-hidden="true">
                     ▍
                   </span>

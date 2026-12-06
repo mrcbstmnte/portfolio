@@ -17,10 +17,11 @@ export type AskStatus =
 
 export type MessageOutcome = AskOutcome | { kind: 'failed'; text: string };
 
+// outcome is null while the answer is generated and checked. Nothing the
+// model writes is shown before the grounding check has passed.
 export type AskMessage = {
   question: string;
   outcome: MessageOutcome | null;
-  streaming: string;
 };
 
 // One engine and one index per page lifetime: navigation and closing the
@@ -117,7 +118,7 @@ export function useAsk() {
         ...all.slice(0, -1),
         { ...all[all.length - 1], ...patch },
       ]);
-    setMessages((all) => [...all, { question, outcome: null, streaming: '' }]);
+    setMessages((all) => [...all, { question, outcome: null }]);
 
     (async () => {
       let outcome: MessageOutcome;
@@ -128,7 +129,6 @@ export function useAsk() {
           index,
           question,
           history: historyRef.current,
-          onDelta: (streaming) => update({ streaming }),
         });
         if (outcome.kind === 'answer') {
           historyRef.current = [
@@ -139,7 +139,7 @@ export function useAsk() {
       } catch {
         outcome = { kind: 'failed', text: COPY.failed };
       }
-      update({ outcome, streaming: '' });
+      update({ outcome });
       busyRef.current = false;
       setBusy(false);
     })();

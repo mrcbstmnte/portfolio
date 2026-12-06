@@ -8,12 +8,16 @@ type FakeOptions = {
   failLoad?: boolean;
   failStream?: boolean;
   slow?: boolean;
+  // Hold the finished stream until window.__releaseStream is set.
+  hold?: boolean;
 };
 
 type FakeWindow = Window & {
   __askEngine?: unknown;
   __fakeLoads?: number;
   __fakeStreamDone?: boolean;
+  __fakeStreamStreamed?: boolean;
+  __releaseStream?: boolean;
 };
 
 // Stubs WebGPU and installs a fake engine as window.__askEngine. embed()
@@ -54,9 +58,12 @@ async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
           );
         return vector;
       },
-      complete: async (messages: { content: string }[]) =>
+      // Only the question decides: the system prompt itself mentions poems.
+      complete: async (messages: { role: string; content: string }[]) =>
         JSON.stringify({
-          about_marc: !messages.some((m) => m.content.includes('poem')),
+          about_marc: !messages.some(
+            (m) => m.role === 'user' && m.content.includes('poem'),
+          ),
         }),
       stream: async (_messages: unknown, onDelta: (d: string) => void) => {
         if (o.failStream) throw new Error('Worker crashed');
@@ -65,6 +72,8 @@ async function installFakeEngine(page: Page, opts: FakeOptions = {}) {
           if (o.slow) await sleep(300);
           onDelta(part);
         }
+        w.__fakeStreamStreamed = true;
+        while (o.hold && !w.__releaseStream) await sleep(20);
         w.__fakeStreamDone = true;
         return { text: parts.join(''), truncated: false };
       },
@@ -201,7 +210,7 @@ test('a failed answer shows an error and re-enables the input', async ({
   await expect(input(page)).toBeEnabled();
 });
 
-test('input is disabled while an answer streams', async ({ page }) => {
+test('input is disabled while an answer is generated', async ({ page }) => {
   await installFakeEngine(page, { slow: true });
   await page.goto('/');
   await openReady(page);
@@ -210,10 +219,30 @@ test('input is disabled while an answer streams', async ({ page }) => {
   await expect(
     panel(page).getByRole('button', { name: 'Has he led a team?' }),
   ).toBeDisabled();
-  await expect(panel(page).getByText('Marc was Interim')).toBeVisible();
+  await expect(panel(page).getByText('$ thinking')).toBeVisible();
   await expect(panel(page).getByText(COPY.note)).toBeVisible();
   await expect(input(page)).toBeEnabled();
   await expect(panel(page).getByText(ANSWER)).toHaveCount(1);
+  await expect(panel(page).getByText('$ thinking')).toHaveCount(0);
+});
+
+test('no answer text shows until the answer is checked', async ({ page }) => {
+  await installFakeEngine(page, { hold: true });
+  await page.goto('/');
+  await openReady(page);
+  await ask(page, 'Has he led a team?');
+  // Every delta has been streamed, but the pipeline hasn't resolved yet.
+  await page.waitForFunction(() => (window as FakeWindow).__fakeStreamStreamed);
+  const thinking = panel(page).getByText('$ thinking');
+  await expect(thinking).toBeVisible();
+  await expect(thinking.locator('.cursor-blink')).toHaveCount(1);
+  await expect(panel(page)).not.toContainText('Marc was Interim');
+
+  await page.evaluate(() => {
+    (window as FakeWindow).__releaseStream = true;
+  });
+  await expect(panel(page).getByText(ANSWER)).toBeVisible();
+  await expect(thinking).toHaveCount(0);
 });
 
 test('closing mid-answer and reopening shows the finished answer', async ({
