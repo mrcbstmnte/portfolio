@@ -1,5 +1,6 @@
 // Plain-code grounding check: flags claims in a model answer (numbers, known
-// vocabulary terms, capitalised names) that the context never mentioned.
+// vocabulary terms, capitalised names) that the context never mentioned, and
+// roles (founded, led, owner…) that no single context section gives Marc.
 
 const STOPLIST = new Set([
   'yes',
@@ -43,6 +44,83 @@ const STOPLIST = new Set([
   'which',
   'who',
   'check',
+]);
+
+// Each role word in an answer, mapped to its family: any form of the same
+// family in a context section can ground it.
+const ROLE_FAMILIES: Record<string, string[]> = {
+  found: ['found', 'founded', 'founder', 'co-founded'],
+  own: ['own', 'owns', 'owned', 'owner'],
+  ceo: ['ceo'],
+  cto: ['cto'],
+  cfo: ['cfo'],
+  coo: ['coo'],
+  head: ['head', 'headed', 'head of'],
+  director: ['director'],
+  manage: ['manage', 'managed', 'manager'],
+  lead: ['lead', 'led', 'leading', 'leader'],
+};
+
+const ROLE_WORDS: [word: string, family: string][] = [
+  ['co-founded', 'found'],
+  ['founded', 'found'],
+  ['founder', 'found'],
+  ['owner', 'own'],
+  ['owns', 'own'],
+  ['owned', 'own'],
+  ['ceo', 'ceo'],
+  ['cto', 'cto'],
+  ['cfo', 'cfo'],
+  ['coo', 'coo'],
+  ['head of', 'head'],
+  ['headed', 'head'],
+  ['director', 'director'],
+  ['manager', 'manage'],
+  ['managed', 'manage'],
+  ['lead', 'lead'],
+  ['led', 'lead'],
+  ['leading', 'lead'],
+];
+
+// Words of 4+ letters that say nothing about what a sentence claims.
+const CONTENT_STOPLIST = new Set([
+  'marc',
+  'also',
+  'that',
+  'this',
+  'these',
+  'those',
+  'with',
+  'from',
+  'into',
+  'have',
+  'been',
+  'were',
+  'they',
+  'them',
+  'their',
+  'there',
+  'then',
+  'than',
+  'what',
+  'when',
+  'where',
+  'which',
+  'while',
+  'about',
+  'some',
+  'more',
+  'most',
+  'very',
+  'such',
+  'each',
+  'other',
+  'both',
+  'only',
+  'just',
+  'during',
+  'before',
+  'after',
 ]);
 
 function normalise(text: string): string {
@@ -122,13 +200,53 @@ function capitalisedRuns(answer: string): Claim[] {
   return runs;
 }
 
+function contentWords(sentence: string): string[] {
+  return [
+    ...new Set(
+      (sentence.toLowerCase().match(/\p{L}+/gu) ?? []).filter(
+        (word) => word.length >= 4 && !CONTENT_STOPLIST.has(word),
+      ),
+    ),
+  ];
+}
+
+// A sentence that gives Marc a role is grounded only if one section states a
+// role of the same family and at least half of the sentence's content words.
+function ungroundedRoles(text: string, sections: string[]): Claim[] {
+  const found: Claim[] = [];
+  // A sentence ends at . ! or ? followed by a space or the end, so the dot in
+  // "Next.js" doesn't split it.
+  for (const sentence of text.matchAll(/(?:[^.!?]|[.!?](?!\s|$))+[.!?]*/g)) {
+    const words = contentWords(sentence[0]);
+    const supporting = sections.filter((section) => {
+      const matched = words.filter((w) => containsTerm(section, w)).length;
+      return matched * 2 >= words.length;
+    });
+    // Longer role words come first, so "co-founded" also covers "founded".
+    const covered = new Set<number>();
+    for (const [word, family] of ROLE_WORDS) {
+      for (const m of sentence[0].matchAll(termRegExp(word, 'giu'))) {
+        const end = m.index + m[0].length;
+        if (covered.has(end)) continue;
+        covered.add(end);
+        const grounded = supporting.some((section) =>
+          ROLE_FAMILIES[family].some((form) => containsTerm(section, form)),
+        );
+        if (!grounded)
+          found.push({ index: sentence.index + m.index, text: m[0] });
+      }
+    }
+  }
+  return found;
+}
+
 export function findUngroundedClaims(
   answer: string,
-  context: string,
+  context: string[],
   vocabulary: string[],
 ): string[] {
   const text = answer.replace(/’/g, "'");
-  const ctx = normalise(context);
+  const ctx = normalise(context.join('\n'));
   const ctxNumbers = new Set(numbersIn(ctx));
   const found: Claim[] = [];
 
@@ -149,6 +267,8 @@ export function findUngroundedClaims(
   for (const run of capitalisedRuns(text)) {
     if (!containsTerm(ctx, normalise(run.text))) found.push(run);
   }
+
+  found.push(...ungroundedRoles(text, context.map(normalise)));
 
   found.sort((a, b) => a.index - b.index);
   const seen = new Set<string>();

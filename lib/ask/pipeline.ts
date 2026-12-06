@@ -62,7 +62,7 @@ export async function askQuestion(args: {
     },
   );
 
-  const context = chunks.map((c) => `${c.title}\n${c.text}`).join('\n');
+  const context = chunks.map((c) => `${c.title}\n${c.text}`);
   const ungrounded = findUngroundedClaims(answer, context, index.vocabulary);
   const sources = sourcesOf(chunks);
   if (ungrounded.length) {
