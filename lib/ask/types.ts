@@ -14,3 +14,10 @@ export type AskIndex = {
   vocabulary: string[];
   chunks: IndexedChunk[];
 };
+
+export type ChatMessage = {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+};
+
+export type HistoryPair = { question: string; answer: string };
