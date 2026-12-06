@@ -1,0 +1,25 @@
+export const MODEL_ID = 'Qwen3.5-2B-q4f16_1-MLC';
+export const MODEL_DOWNLOAD_LABEL = '1.3 GB';
+export const EMBED_MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
+
+export const CONTEXT_BUDGET_TOKENS = 1800;
+export const MAX_QUESTION_CHARS = 300;
+export const HISTORY_PAIRS = 2;
+export const OFF_TOPIC_FLOOR = 0.15;
+
+export const COPY = {
+  refusal: "I can only answer questions about Marc's work and experience.",
+  unsure: "I'm not sure about that one. These pages should help:",
+  note: "AI-generated from this site's content. Check the sources.",
+  subtitle: 'Runs in your browser. Answers come only from this site.',
+  consent: `Runs a ~${MODEL_DOWNLOAD_LABEL} AI model on your device. Nothing you type leaves your browser. Downloaded once, then cached.`,
+  fallback:
+    "This assistant runs an AI model on your device's GPU, which your browser doesn't support. Try desktop Chrome or Edge, or see how it works →",
+};
+
+export const SUGGESTED_QUESTIONS = [
+  'What payment systems has he built?',
+  'Has he led a team?',
+  "What's his travel tech experience?",
+  "What's his strongest stack?",
+];
