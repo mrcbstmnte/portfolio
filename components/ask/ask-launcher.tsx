@@ -30,7 +30,7 @@ export function AskLauncher() {
           setMounted(true);
           setOpen((wasOpen) => !wasOpen);
         }}
-        className="bg-accent text-bg fixed right-4 bottom-4 z-40 flex items-center gap-2 rounded-full px-5 py-3 font-mono text-sm font-semibold shadow-[0_0_0_1px_var(--accent),0_8px_24px_-4px_var(--accent)] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--accent),0_12px_32px_-2px_var(--accent)] active:translate-y-0 print:hidden"
+        className="bg-accent text-bg fixed right-4 bottom-4 z-40 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 font-mono text-sm font-semibold shadow-[0_0_0_1px_var(--accent),0_8px_24px_-4px_var(--accent)] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--accent),0_12px_32px_-2px_var(--accent)] active:translate-y-0 print:hidden"
       >
         {/* An attention ring until the visitor first opens the panel. */}
         {!mounted && (
