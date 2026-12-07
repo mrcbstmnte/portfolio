@@ -84,9 +84,29 @@ body {
   }
 }
 
+@keyframes ask-ping {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.25, 1.6);
+  }
+}
+
+.ask-ping {
+  animation: ask-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .cursor-blink {
+  .cursor-blink,
+  .ask-ping {
     animation: none;
+  }
+  .ask-ping {
+    display: none;
   }
 }
 

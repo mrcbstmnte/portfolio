@@ -30,10 +30,17 @@ export function AskLauncher() {
           setMounted(true);
           setOpen((wasOpen) => !wasOpen);
         }}
-        className="border-accent bg-bg text-accent hover:bg-surface fixed right-4 bottom-4 z-40 rounded border px-3 py-1.5 font-mono text-sm shadow-lg transition-colors print:hidden"
+        className="bg-accent text-bg fixed right-4 bottom-4 z-40 flex items-center gap-2 rounded-full px-5 py-3 font-mono text-sm font-semibold shadow-[0_0_0_1px_var(--accent),0_8px_24px_-4px_var(--accent)] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--accent),0_12px_32px_-2px_var(--accent)] active:translate-y-0 print:hidden"
       >
+        {/* An attention ring until the visitor first opens the panel. */}
+        {!mounted && (
+          <span
+            aria-hidden="true"
+            className="ask-ping border-accent pointer-events-none absolute inset-0 rounded-full border-2"
+          />
+        )}
         <span aria-hidden="true">
-          $ ask<span className="cursor-blink">_</span>
+          $ ask about marc<span className="cursor-blink">_</span>
         </span>
       </button>
       {mounted && <AskPanel open={open} onClose={close} />}

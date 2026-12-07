@@ -143,7 +143,7 @@ export default function AskPanel({
       onClick={(event) => {
         if ((event.target as HTMLElement).closest('a')) onClose();
       }}
-      className="bg-bg text-fg sm:border-border fixed inset-0 z-50 flex flex-col font-mono text-sm sm:inset-auto sm:right-4 sm:bottom-16 sm:max-h-[70vh] sm:w-96 sm:rounded sm:border sm:shadow-lg print:hidden"
+      className="bg-bg text-fg sm:border-border fixed inset-0 z-50 flex flex-col font-mono text-sm sm:inset-auto sm:right-4 sm:bottom-20 sm:max-h-[70vh] sm:w-96 sm:rounded sm:border sm:shadow-lg print:hidden"
     >
       <div className="border-border flex items-start justify-between gap-2 border-b px-4 py-3">
         <div>
