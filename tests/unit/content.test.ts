@@ -40,6 +40,7 @@ describe('site content', () => {
     expect(tech['Montani International Inc.']).toEqual([
       'Ruby on Rails',
       'PostgreSQL',
+      'Shopify Plus',
     ]);
     expect(tech['PayMongo Philippines Inc.']).toEqual([
       'Ruby on Rails',
@@ -82,8 +83,8 @@ describe('site content', () => {
     }
   });
 
-  it('has the seven CV skill groups and education', () => {
-    expect(skills).toHaveLength(8);
+  it('has the nine CV skill groups and education', () => {
+    expect(skills).toHaveLength(9);
     expect(education[0].degree).toBe('BS Computer Engineering');
   });
 

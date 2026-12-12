@@ -7,7 +7,7 @@ export const experience = [
     name: 'Montani International Inc.',
     url: 'https://valore.com',
     location: 'Remote',
-    tech: ['Ruby on Rails', 'PostgreSQL'],
+    tech: ['Ruby on Rails', 'PostgreSQL', 'Shopify Plus'],
     roles: [
       {
         title: 'Full-Stack Ruby on Rails Developer',
@@ -18,6 +18,7 @@ export const experience = [
           'Worked as one of 3 engineers who built the platform from the ground up, taking it from concept to production and supporting live e-commerce operations for new and used books.',
           "Led migration of the platform's payment gateway from a legacy third-party implementation to an internally integrated solution, improving maintainability and reducing production incidents.",
           'Developed core customer-facing flows — customizable storefront pages, transactional email templates, sign-up, checkout, and order confirmation — directly improving conversion and reducing support tickets tied to a confusing legacy flow.',
+          "Built and customized Shopify Plus storefronts and integrations alongside the in-house platform, extending themes, checkout, and app integrations to support the company's e-commerce operations.",
           'Applied TDD, CI/CD (GitHub Actions), and Git-based workflows throughout the development lifecycle to keep releases fast and reliable.',
           'Used Claude and other AI-assisted development tools daily for coding, debugging, technical research, and documentation, measurably speeding up delivery.',
         ],

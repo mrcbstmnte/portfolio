@@ -18,6 +18,10 @@ export const skills = [
     items: ['AWS', 'Google Cloud Services', 'Kafka'],
   },
   {
+    label: 'CMS, CRM & Marketing Platforms',
+    items: ['Sitecore', 'HubSpot', 'Shopify Plus'],
+  },
+  {
     label: 'Testing',
     items: ['RSpec', 'Jest', 'Vitest', 'Playwright'],
   },
